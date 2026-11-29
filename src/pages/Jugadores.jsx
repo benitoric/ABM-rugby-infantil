@@ -8,8 +8,8 @@ import {
 import { promediosResumen, valoresConsolidados, GRUPOS } from '../evaluacion.js'
 import { base64ABlob } from '../archivos.js'
 import { irA, leerHash, reponer, suscribir } from '../navegacion.js'
-import { ultimosMeses } from '../boletin.js'
-import { aniosDisponibles } from '../boletinAnual.js'
+import { nombreCortoDelMes, tituloDelMes, ultimosMeses } from '../boletin.js'
+import { aniosDisponibles, esAnio } from '../boletinAnual.js'
 import { exportarEvaluaciones } from '../exportarEvaluaciones.js'
 import Plegable from '../Plegable.jsx'
 import { AvisosPerdidos } from './Avisos.jsx'
@@ -36,6 +36,23 @@ function boletinDeHash() {
   if (sub === 'boletines') return { solo: false, periodo: periodoValido(a), jugadorId: b || null }
   if (sub === 'boletin' && a) return { solo: true, periodo: periodoValido(b), jugadorId: a }
   return null
+}
+
+// "octubre" o "la temporada 2026" (en mayúscula, para encabezar)
+const nombreDelPeriodo = (periodo, titulo = false) => (esAnio(periodo)
+  ? `${titulo ? 'Temporada' : 'la temporada'} ${periodo}`
+  : titulo ? tituloDelMes(periodo) : nombreCortoDelMes(periodo))
+
+// Título de la tarjeta de mensajes pendientes: replegada tiene que decir
+// cuántos faltan y de qué boletín
+function tituloMensajes(pendientes) {
+  const n = pendientes.length
+  const cuantos = `${n} ${n === 1 ? 'mensaje' : 'mensajes'}`
+  const periodos = [...new Set(pendientes.map((m) => m.periodo))]
+  if (periodos.length > 1) return `✍ Te faltan ${cuantos} de boletines`
+  return esAnio(periodos[0])
+    ? `✍ Te faltan ${cuantos} del boletín anual ${periodos[0]}`
+    : `✍ Te faltan ${cuantos} del boletín de ${nombreDelPeriodo(periodos[0])}`
 }
 
 // #/jugadores/zonas/<vista>: dónde viven los chicos (mapa, pooles, asistencia)
@@ -211,6 +228,15 @@ export default function Jugadores({ yo }) {
   }
   // Boletín mensual o anual: null o la posición que sale del hash (ver boletinDeHash)
   const [boletin, setBoletin] = useState(boletinDeHash)
+  // Mensajes del boletín que me tocaron en un reparto y todavía no escribí.
+  // Se piden al entrar y cada vez que se vuelve de Boletines, así la tarjeta
+  // baja apenas se escribe uno.
+  const [mensajesPendientes, setMensajesPendientes] = useState([])
+  const enBoletines = !!boletin
+  useEffect(() => {
+    if (enBoletines) return
+    api('boletin/pendientes').then(setMensajesPendientes).catch(() => {})
+  }, [enBoletines])
   const [zonas, setZonas] = useState(enZonas)
   useEffect(() => suscribir(() => { setBoletin(boletinDeHash()); setZonas(enZonas()) }), [])
 
@@ -533,6 +559,30 @@ export default function Jugadores({ yo }) {
                 evaluó {[a.evaluo_nombre, a.evaluo_apellido].filter(Boolean).join(' ') || a.evaluo} →
               </span>
             </button>
+          ))}
+        </Plegable>
+      )}
+
+      {mensajesPendientes.length > 0 && (
+        <Plegable id="mensajes" clase="aviso-mensajes" titulo={tituloMensajes(mensajesPendientes)}>
+          <p className="mini" style={{ margin: '0 0 8px' }}>
+            Unas palabras para cada chico en su boletín, firmadas por el staff. Tocá
+            un nombre para abrir su hoja y escribirle.
+          </p>
+          {[...new Set(mensajesPendientes.map((m) => m.periodo))].map((periodo, i, todos) => (
+            <div key={periodo}>
+              {todos.length > 1 && <div className="mini" style={{ fontWeight: 700, margin: '6px 0 2px' }}>{nombreDelPeriodo(periodo, true)}</div>}
+              {mensajesPendientes.filter((m) => m.periodo === periodo).map((m) => (
+                <button
+                  key={`${periodo}-${m.jugador_id}`}
+                  className="asignado-item"
+                  onClick={() => irA('jugadores', 'boletines', periodo, m.jugador_id)}
+                >
+                  <span className="crece">{m.apellido}, {m.nombre}</span>
+                  <span className="mini">escribir →</span>
+                </button>
+              ))}
+            </div>
           ))}
         </Plegable>
       )}

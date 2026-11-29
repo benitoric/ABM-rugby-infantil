@@ -668,17 +668,23 @@ export async function sembrarDemo(query, { hoy = hoyTucuman(), invitados = [] } 
     (n) => `${n}, este año aprendiste a volver de una lesión con paciencia y ganas. Eso también te hace mejor jugador.`,
   ]
   const conMensaje = jugadores.filter((j) => j.estado !== 'inactivo')
-  // El mes cerrado está repartido entre cuatro entrenadores y va a medio
-  // hacer: cada mensaje lo escribió a quien le tocaba. El anual queda sin
-  // repartir, para que se vea el botón.
-  const encargadoDe = (k) => entrenadores[k % 4]
+  // El mes cerrado está repartido entre cuatro entrenadores inventados, el
+  // dueño y los invitados que ven todo, y va a medio hacer: cada mensaje lo
+  // escribió a quien le tocaba, y a las cuentas reales no les escribió nadie,
+  // así ven la tarjeta de mensajes pendientes en el inicio. El anual queda
+  // sin repartir, para que se vea el botón.
+  const encargados = [cabeza, diego, sofia, pablo, EMAIL_DUENIO,
+    ...invitados.filter((i) => !String(i.rol).startsWith('Manager')).map((i) => i.email)]
+  const encargadoDe = (k) => encargados[k % encargados.length]
+  const inventado = (email) => email.endsWith(`@${DOMINIO_DEMO}`)
   await insertar(query, 'boletin_reparto', conMensaje.map((j, k) => ({
     periodo: mesCerrado, jugador_id: j.id, staff_email: encargadoDe(k), asignado_por: cabeza,
     creado_en: momento(sumarDias(hoy, -3), '19:00'),
   })))
   await insertar(query, 'boletin_mensajes', [
     // Cada uno tiene escritos unos dos de cada tres de los suyos
-    ...conMensaje.map((j, k) => ({ j, k })).filter(({ k }) => Math.floor(k / 4) % 3 !== 2).map(({ j, k }) => ({
+    ...conMensaje.map((j, k) => ({ j, k }))
+      .filter(({ k }) => inventado(encargadoDe(k)) && Math.floor(k / encargados.length) % 3 !== 2).map(({ j, k }) => ({
       jugador_id: j.id, periodo: mesCerrado, texto: MENSAJES_MES[k % MENSAJES_MES.length](j.nombre),
       autor_email: encargadoDe(k), actualizado_en: momento(sumarDias(hoy, -1), '21:00'),
     })),

@@ -1008,6 +1008,12 @@ async function enrutar(metodo, p, b, req, url) {
   // cada chico (GET los candidatos, POST { periodo, staff, solo_sin_mensaje }
   // reparte, DELETE ?periodo= lo cancela). Solo la cabeza de división y el
   // dueño; como todo `boletin`, cerrado a los managers.
+  // `GET boletin/pendientes`: los mensajes que me tocaron en un reparto y
+  // todavía no escribí (la tarjeta del inicio de Jugadores)
+  if (p[0] === 'boletin' && p[1] === 'pendientes' && metodo === 'GET') {
+    const { mensajesPendientes } = await import('./boletin.js')
+    return mensajesPendientes(yo.email)
+  }
   if (p[0] === 'boletin' && p[1] === 'reparto') {
     if (!puedeAdministrar(yo)) throw { codigo: 403, error: 'solo_cabeza' }
     const { candidatosReparto, repartirMensajes, cancelarReparto } = await import('./boletin.js')
