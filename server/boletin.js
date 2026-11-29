@@ -1,4 +1,5 @@
-// Datos del boletín mensual de desempeño de cada jugador.
+// Datos del boletín mensual de desempeño de cada jugador, y del anual (el
+// cierre de la temporada, ver armarAnual), que sigue las mismas reglas.
 //
 // Todo lo que sale acá es asistencia, rugby jugado y los tests físicos del
 // mes (la medición, no la valoración del PF): el boletín no muestra NADA de
@@ -46,6 +47,14 @@ const MESES_EVOLUCION = 6
 const MINIMO_EVENTOS = 3
 
 const mesValido = (mes) => /^\d{4}-(0[1-9]|1[0-2])$/.test(mes)
+const anioValido = (anio) => /^20\d{2}$/.test(anio)
+// Un mes cuenta como "sin faltar" con al menos estos eventos contables: un
+// mes con un solo entrenamiento al 100% no dice nada
+const MINIMO_MES_PERFECTO = 3
+// Asistencia perfecta del año entero: con menos eventos no es un logro
+const MINIMO_ANIO_PERFECTO = 10
+const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago',
+  'sep', 'oct', 'nov', 'dic']
 const primerDia = (mes) => `${mes}-01`
 const sumarMeses = (mes, n) => {
   const [a, m] = mes.split('-').map(Number)
@@ -157,9 +166,21 @@ const VERSION_GUARDADO = 2
 // algo de lo que sale en la hoja (ver invalidarGuardados) y, por las dudas,
 // se rearma el primer día que se lo pide: un par de criterios miran la fecha
 // de hoy (lesiones abiertas, eventos futuros).
-export async function boletines({ mes, jugadorId = null }) {
-  if (!mesValido(mes)) throw { codigo: 400, error: 'mes_invalido' }
-  const todos = await leerGuardado(mes) || await armarYGuardar(mes)
+//
+// Con `anio` en vez de `mes` devuelve el boletín anual: se guarda en la misma
+// tabla con el año ('2026') como clave.
+export async function boletines({ mes = null, anio = null, jugadorId = null }) {
+  let periodo, armarPeriodo
+  if (anio != null) {
+    if (!anioValido(anio)) throw { codigo: 400, error: 'anio_invalido' }
+    periodo = String(anio)
+    armarPeriodo = armarAnual
+  } else {
+    if (!mesValido(mes)) throw { codigo: 400, error: 'mes_invalido' }
+    periodo = mes
+    armarPeriodo = armar
+  }
+  const todos = await leerGuardado(periodo) || await armarYGuardar(periodo, armarPeriodo)
   if (!jugadorId) return todos
   const propio = todos.jugadores.find((b) => b.jugador.id === jugadorId)
   if (!propio) throw { codigo: 404, error: 'no_existe' }
@@ -177,8 +198,8 @@ async function leerGuardado(mes) {
   return datos.version === VERSION_GUARDADO ? datos : null
 }
 
-async function armarYGuardar(mes) {
-  const datos = await armar(mes)
+async function armarYGuardar(mes, armarPeriodo) {
+  const datos = await armarPeriodo(mes)
   await query(
     `insert into boletines_guardados (mes, datos, generado_en)
      values ($1, $2::jsonb, now())
@@ -211,7 +232,7 @@ export async function invalidarGuardados(metodo, p, b) {
   // Un test nuevo solo alcanza a los meses desde su fecha (la evolución de un
   // mes mira las mediciones anteriores, nunca las posteriores)
   if (p[0] === 'tests' && metodo === 'POST' && !p[1] && /^\d{4}-\d{2}-\d{2}$/.test(b?.fecha || '')) {
-    await query('delete from boletines_guardados where mes >= $1', [b.fecha.slice(0, 7)])
+    await borrarDesde(b.fecha.slice(0, 7))
     return
   }
   // Un evento borrado o con la fecha cambiada pudo estar en otro mes: cae todo
@@ -219,11 +240,22 @@ export async function invalidarGuardados(metodo, p, b) {
     const [ev] = await query(
       `select to_char(fecha, 'YYYY-MM') as mes from eventos where id::text = $1`, [p[1]])
     if (ev) {
-      await query('delete from boletines_guardados where mes >= $1', [ev.mes])
+      await borrarDesde(ev.mes)
       return
     }
   }
   await invalidarTodos()
+}
+
+// Tira los guardados desde un mes en adelante: los meses desde ese y los
+// anuales desde el de su año (el anual mira el año entero, así que un cambio
+// de septiembre lo deja viejo). La clave de un anual es el año a secas, que
+// como texto queda antes que sus meses: por eso va aparte.
+async function borrarDesde(mes) {
+  await query(
+    `delete from boletines_guardados
+     where (length(mes) = 7 and mes >= $1) or (length(mes) = 4 and mes >= left($1, 4))`,
+    [mes])
 }
 
 // Para las escrituras que no pasan por el router con su propia ruta (un
@@ -309,6 +341,250 @@ async function armar(mes) {
     },
     jugadores: armados,
   }
+}
+
+// ---------------------------------------------------------- anual ------
+// El boletín de cierre de la temporada: el año calendario entero (o hasta
+// hoy, si todavía está en curso), con las mismas reglas que el mensual. En
+// vez del día por día, que serían cien filas, lleva el año mes a mes, el
+// mejor mes, los meses sin faltar y los meses en el podio. Los tests van de
+// la primera a la última medición del año. Los objetivos miran la última
+// evaluación vigente al cierre, como en el mensual: solo la frase.
+async function armarAnual(anio) {
+  const desde = `${anio}-01-01`
+  const hasta = `${Number(anio) + 1}-01-01`
+  const meses = Array.from({ length: 12 }, (_, i) => `${anio}-${String(i + 1).padStart(2, '0')}`)
+
+  const filas = await asistenciaPorMes(desde, hasta)
+  const resumenPorMes = Object.fromEntries(meses.map((m) => [m, resumirMes(filas, m)]))
+  const promedios = Object.fromEntries(
+    meses.map((m) => [m, promedioDivision(resumenPorMes[m])]))
+  const delAnio = resumirMes(filas.map((f) => ({ ...f, mes: 'anio' })), 'anio')
+  const promedioAnio = promedioDivision(delAnio)
+  const { puestos, total: rankeados } = ranking(delAnio)
+
+  const eventos = await query(
+    `select e.id, e.tipo, to_char(e.fecha, 'YYYY-MM') as mes
+     from eventos e
+     where e.fecha >= $1::date and e.fecha < $2::date and e.fecha <= current_date
+       and ${EVENTO_VIGENTE} and ${ASISTENCIA_TOMADA}
+     order by e.fecha`,
+    [desde, hasta])
+  const eventosPorMes = {}
+  for (const e of eventos) eventosPorMes[e.mes] = (eventosPorMes[e.mes] || 0) + 1
+
+  // Podio de cada mes, con el mismo corte que el mensual: un mes con pocos
+  // eventos no tiene ranking, así que tampoco suma podios
+  const podios = {}
+  for (const m of meses) {
+    if ((eventosPorMes[m] || 0) < MINIMO_EVENTOS) continue
+    for (const [id, p] of Object.entries(ranking(resumenPorMes[m]).puestos)) {
+      if (p <= 3) podios[id] = (podios[id] || 0) + 1
+    }
+  }
+
+  const jugadores = await query(
+    `select id, nombre, apellido, fecha_nacimiento::text as fecha_nacimiento,
+            puestos, puesto_principal
+     from jugadores
+     where estado <> 'inactivo'
+     order by apellido, nombre`)
+
+  const detalle = await detalleDelMes(desde, hasta)
+  const tests = await testsDelAnio(desde, hasta)
+  const [{ hoy }] = await query(`select (now() at time zone $1)::date::text as hoy`, [ZONA])
+  const enCurso = hoy >= desde && hoy < hasta
+  const hayRanking = eventos.length >= MINIMO_EVENTOS
+
+  const armados = jugadores.map((j) => boletinAnualDe({
+    jugador: j, meses, eventos, hayRanking,
+    resumen: delAnio[j.id], puesto: puestos[j.id] ?? null, rankeados,
+    resumenPorMes, promedios, podios: podios[j.id] || 0,
+    marcas: detalle.marcas[j.id] || {},
+    juego: detalle.juego[j.id] || {},
+    tiemposPosibles: detalle.tiemposPosibles[j.id] || 0,
+    camisetas: detalle.camisetas[j.id] || [],
+    capitanias: detalle.capitanias[j.id]?.mes || 0,
+    lesiones: detalle.lesiones[j.id] || [],
+    tests: tests[j.id] || [],
+    objetivos: objetivosDe(j, hasta, detalle.evaluaciones[j.id]),
+  }))
+
+  return {
+    version: VERSION_GUARDADO,
+    tipo: 'anual',
+    anio: String(anio),
+    // La temporada todavía no terminó: los números van hasta hoy
+    en_curso: enCurso,
+    hasta_el: enCurso ? hoy : null,
+    division: {
+      eventos: eventos.length,
+      entrenamientos: eventos.filter((e) => e.tipo === 'entrenamiento').length,
+      partidos: eventos.filter((e) => e.tipo === 'partido').length,
+      meses_con_actividad: Object.keys(eventosPorMes).length,
+      promedio: promedioAnio,
+      jugadores: rankeados,
+      hay_ranking: hayRanking,
+    },
+    jugadores: armados,
+  }
+}
+
+// Tests físicos del año de cada chico: la primera y la última medición de
+// cada test en el año, la mejor (solo en los que tienen un lado bueno: peso y
+// talla no) y cuántas veces se lo midió. Solo el número, nunca el semáforo.
+async function testsDelAnio(desde, hasta) {
+  const filas = await query(
+    `select t.jugador_id, t.test, t.fecha::text as fecha, t.valor::float8 as valor
+     from tests_fisicos t
+     join jugadores j on j.id = t.jugador_id and j.estado <> 'inactivo'
+     where t.fecha >= $1::date and t.fecha < $2::date
+     order by t.jugador_id, t.test, t.fecha`,
+    [desde, hasta])
+  const porJugador = {}
+  for (const f of filas) {
+    const propios = (porJugador[f.jugador_id] ||= {})
+    const medicion = { fecha: f.fecha, valor: f.valor }
+    const t = (propios[f.test] ||= { test: f.test, primera: medicion, ultima: null, mejor: null, mediciones: 0 })
+    t.ultima = medicion
+    t.mediciones++
+    const mejor = TESTS_POR_VALUE[f.test]?.mejor
+    if (mejor && (!t.mejor || (mejor === 'menor' ? f.valor < t.mejor.valor : f.valor > t.mejor.valor))) {
+      t.mejor = medicion
+    }
+  }
+  return Object.fromEntries(Object.entries(porJugador).map(([id, propios]) => [
+    id,
+    Object.values(propios).sort((a, b) => CLAVES_TEST.indexOf(a.test) - CLAVES_TEST.indexOf(b.test)),
+  ]))
+}
+
+function boletinAnualDe({
+  jugador, meses, eventos, hayRanking, resumen, puesto, rankeados,
+  resumenPorMes, promedios, podios, marcas, juego, tiemposPosibles, camisetas,
+  capitanias, lesiones, tests, objetivos,
+}) {
+  const id = jugador.id
+  const r = resumen || { total: null, entrenamientos: null, partidos: null, excluidos: 0 }
+
+  // Igual que en el mensual, los eventos anteriores a su llegada no tienen
+  // marca: no le cuentan
+  const dias = eventos.filter((e) => marcas[e.id]).map((e) => ({ ...marcas[e.id], tipo: e.tipo }))
+  const partidos = dias.filter((d) => d.tipo === 'partido' && (d.presente || !d.lesionado))
+
+  const evolucion = meses.map((m) => ({
+    mes: m,
+    jugador: resumenPorMes[m][id]?.total ?? null,
+    division: promedios[m],
+  }))
+  const conDatos = meses
+    .map((m) => ({ mes: m, ...resumenPorMes[m][id] }))
+    .filter((x) => x.total != null && x.contables >= MINIMO_MES_PERFECTO)
+  const mesesPerfectos = conDatos.filter((x) => x.total === 100).map((x) => x.mes)
+  // El mejor mes: el de porcentaje más alto, y entre iguales el de más
+  // eventos (cuesta más) y después el más reciente
+  const mejorMes = conDatos.reduce((mejor, x) => (!mejor || x.total > mejor.total ||
+    (x.total === mejor.total && x.contables >= mejor.contables) ? x : mejor), null)
+
+  return {
+    jugador: {
+      id, nombre: jugador.nombre, apellido: jugador.apellido,
+      puestos: jugador.puestos || [], puesto_principal: jugador.puesto_principal,
+    },
+    asistencia: {
+      total: r.total,
+      presentes: r.presentes || 0,
+      contables: r.contables || 0,
+      entrenamientos: r.entrenamientos,
+      entrenamientos_presentes: r.ent_presentes || 0,
+      entrenamientos_contables: r.ent_contables || 0,
+      partidos: r.partidos,
+      partidos_presentes: r.par_presentes || 0,
+      partidos_contables: r.par_contables || 0,
+      excluidos_por_lesion: r.excluidos || 0,
+    },
+    puesto_ranking: hayRanking ? puesto : null,
+    de_cuantos: rankeados,
+    evolucion,
+    mejor_mes: mejorMes ? { mes: mejorMes.mes, total: mejorMes.total } : null,
+    meses_perfectos: mesesPerfectos,
+    meses_en_podio: hayRanking ? podios : 0,
+    juego: {
+      partidos_jugados: juego.partidos_jugados || 0,
+      tiempos_jugados: juego.tiempos_jugados || 0,
+      tiempos_posibles: tiemposPosibles,
+      prestado: juego.prestado || 0,
+      camisetas,
+      capitanias,
+    },
+    puntualidad: {
+      tarde: dias.filter((d) => d.tarde).length,
+      falto_avisando: dias.filter((d) => d.falto_avisando).length,
+      golpes: dias.filter((d) => d.condicion).length,
+    },
+    lesiones,
+    tests,
+    objetivos,
+    distinciones: distincionesDelAnio({
+      hayRanking, puesto, resumen: r, partidos, mesesPerfectos, podios, capitanias,
+    }),
+  }
+}
+
+// Solo las que ganó, igual que en el mensual
+function distincionesDelAnio({
+  hayRanking, puesto, resumen, partidos, mesesPerfectos, podios, capitanias,
+}) {
+  const lista = []
+  if (hayRanking && puesto && puesto <= 3 && resumen.total != null) {
+    lista.push({
+      tipo: 'podio',
+      marca: `${puesto}.º`,
+      titulo: 'Podio de asistencia del año',
+      detalle: 'de toda la división',
+    })
+  }
+  const perfecta = resumen.total === 100 && (resumen.contables || 0) >= MINIMO_ANIO_PERFECTO
+  if (perfecta) {
+    lista.push({
+      tipo: 'perfecta',
+      marca: `${resumen.presentes}/${resumen.contables}`,
+      titulo: 'Asistencia perfecta',
+      detalle: 'no faltaste en todo el año',
+    })
+  } else if (partidos.length >= 3 && partidos.every((d) => d.presente)) {
+    lista.push({
+      tipo: 'partidos',
+      marca: `${partidos.length}/${partidos.length}`,
+      titulo: 'Estuviste en todos los partidos',
+      detalle: 'sin faltar a ninguno en el año',
+    })
+  }
+  if (!perfecta && mesesPerfectos.length) {
+    lista.push({
+      tipo: 'meses',
+      marca: String(mesesPerfectos.length),
+      titulo: mesesPerfectos.length === 1 ? 'Un mes sin faltar' : `${mesesPerfectos.length} meses sin faltar`,
+      detalle: mesesPerfectos.map((m) => MESES_CORTOS[Number(m.slice(5)) - 1]).join(' · '),
+    })
+  }
+  if (hayRanking && podios >= 2) {
+    lista.push({
+      tipo: 'podios',
+      marca: String(podios),
+      titulo: 'Meses en el podio',
+      detalle: 'de asistencia de la división',
+    })
+  }
+  if (capitanias) {
+    lista.push({
+      tipo: 'capitan',
+      marca: 'C',
+      titulo: capitanias === 1 ? 'Capitán' : `Capitán ${capitanias} veces`,
+      detalle: 'en la temporada',
+    })
+  }
+  return lista
 }
 
 // Cuánto mejoró (o cayó) contra el mes anterior, en puntos

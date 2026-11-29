@@ -9,6 +9,7 @@ import { promediosResumen, valoresConsolidados, GRUPOS } from '../evaluacion.js'
 import { base64ABlob } from '../archivos.js'
 import { irA, leerHash, reponer, suscribir } from '../navegacion.js'
 import { ultimosMeses } from '../boletin.js'
+import { aniosDisponibles } from '../boletinAnual.js'
 import { exportarEvaluaciones } from '../exportarEvaluaciones.js'
 import Plegable from '../Plegable.jsx'
 import { AvisosPerdidos } from './Avisos.jsx'
@@ -19,19 +20,21 @@ import Ficha from './Ficha.jsx'
 const Zonas = lazy(() => import('./Zonas.jsx'))
 
 // La posición dentro de los boletines vive en el hash, así "atrás" vuelve al
-// listado del mes elegido en vez de saltar a la pestaña anterior:
-//   #/jugadores/boletines/<mes>        listado del mes
-//   #/jugadores/boletines/<mes>/<id>   el boletín de un chico, abierto desde el listado
-//   #/jugadores/boletin/<id>/<mes>     el boletín de un chico solo (desde su ficha)
-// Un mes que no está entre los últimos doce (hash viejo o escrito a mano) cae
-// al mes actual.
+// listado del período elegido en vez de saltar a la pestaña anterior. El
+// período es un mes ('2026-09') o una temporada ('2026', el boletín anual):
+//   #/jugadores/boletines/<periodo>        listado del período
+//   #/jugadores/boletines/<periodo>/<id>   el boletín de un chico, abierto desde el listado
+//   #/jugadores/boletin/<id>/<periodo>     el boletín de un chico solo (desde su ficha)
+// Un período que no está entre los que ofrece la pantalla (hash viejo o
+// escrito a mano) cae al mes actual.
 function boletinDeHash() {
   const [seccion, sub, a, b] = leerHash()
   if (seccion !== 'jugadores') return null
   const meses = ultimosMeses(12)
-  const mesValido = (m) => (meses.includes(m) ? m : meses[0])
-  if (sub === 'boletines') return { solo: false, mes: mesValido(a), jugadorId: b || null }
-  if (sub === 'boletin' && a) return { solo: true, mes: mesValido(b), jugadorId: a }
+  const validos = [...meses, ...aniosDisponibles(meses)]
+  const periodoValido = (p) => (validos.includes(p) ? p : meses[0])
+  if (sub === 'boletines') return { solo: false, periodo: periodoValido(a), jugadorId: b || null }
+  if (sub === 'boletin' && a) return { solo: true, periodo: periodoValido(b), jugadorId: a }
   return null
 }
 
@@ -42,8 +45,8 @@ const enZonas = () => {
 }
 
 const hashBoletin = (b) => (b.solo
-  ? ['jugadores', 'boletin', b.jugadorId, b.mes]
-  : ['jugadores', 'boletines', b.mes, b.jugadorId])
+  ? ['jugadores', 'boletin', b.jugadorId, b.periodo]
+  : ['jugadores', 'boletines', b.periodo, b.jugadorId])
 
 const VACIO = {
   nombre: '', apellido: '', fecha_nacimiento: '', dni: '', posicion: '',
@@ -206,13 +209,13 @@ export default function Jugadores({ yo }) {
     }
     setExportando(false)
   }
-  // Boletín mensual: null o la posición que sale del hash (ver boletinDeHash)
+  // Boletín mensual o anual: null o la posición que sale del hash (ver boletinDeHash)
   const [boletin, setBoletin] = useState(boletinDeHash)
   const [zonas, setZonas] = useState(enZonas)
   useEffect(() => suscribir(() => { setBoletin(boletinDeHash()); setZonas(enZonas()) }), [])
 
   // Mueve la posición dentro de los boletines. Elegir un chico suma historial
-  // (para que "atrás" vuelva al listado); cambiar el mes reemplaza la entrada,
+  // (para que "atrás" vuelva al listado); cambiar el período reemplaza la entrada,
   // porque es un filtro del mismo listado y no una vista nueva.
   function moverBoletin(cambios, { reemplazar = false } = {}) {
     const b = { ...boletin, ...cambios }
@@ -356,10 +359,10 @@ export default function Jugadores({ yo }) {
     return (
       <Boletin
         jugadorId={boletin.solo ? boletin.jugadorId : null}
-        mes={boletin.mes}
+        periodo={boletin.periodo}
         verDe={boletin.jugadorId}
         yo={yo}
-        onMes={(m) => moverBoletin({ mes: m }, { reemplazar: true })}
+        onPeriodo={(p) => moverBoletin({ periodo: p }, { reemplazar: true })}
         onVer={(id) => moverBoletin({ jugadorId: id })}
         onVolver={() => irA('jugadores')}
       />
