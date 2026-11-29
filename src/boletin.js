@@ -299,23 +299,26 @@ function hoja(doc, b, { mes, division, generadoPor }) {
   // --- día por día, en dos columnas ---
   y = titulo(doc, 'Día por día', M, y, ancho)
   const mitad = Math.ceil(b.dias.length / 2)
+  const columnas = [b.dias.slice(0, mitad), b.dias.slice(mitad)]
+  // En un mes muy cargado, la agenda va compacta (filas más bajas, sin el
+  // renglón de apuntes: esos ya están en Puntualidad y en Tu rugby). Solo
+  // cuando sirve: si así entra el mensaje del staff, o si sola ya pisaba el
+  // pie. Si el mensaje no entra de ninguna forma, va a la hoja siguiente y la
+  // agenda queda normal.
+  const sinMensaje = pieDe(doc) - 12 - y - 14
+  const conMensaje = sinMensaje - lugarMinimoDelMensaje(doc, b)
+  const normal = Math.max(...columnas.map((c) => altoAgenda(c, false)))
+  const apretada = Math.max(...columnas.map((c) => altoAgenda(c, true)))
+  const compacta = normal > conMensaje && (apretada <= conMensaje || normal > sinMensaje)
   const yTabla = y
-  const yT1 = agenda(doc, M, yTabla, media, b.dias.slice(0, mitad))
-  const yT2 = agenda(doc, xDer, yTabla, media, b.dias.slice(mitad))
+  const yT1 = agenda(doc, M, yTabla, media, columnas[0], compacta)
+  const yT2 = agenda(doc, xDer, yTabla, media, columnas[1], compacta)
   y = Math.max(yT1, yT2) + 14
 
-  // --- para sumar el mes que viene ---
-  // Salen de la última evaluación, pero acá llega solo la frase: la hoja no
-  // dice notas ni áreas, y el tono es de invitación.
-  if (b.objetivos?.length && y < doc.alto - 134) {
-    y = titulo(doc, `Para sumar en ${nombreCortoDelMes(mesSiguiente(mes))}`, M, y, ancho)
-    for (const o of b.objetivos) {
-      doc.rect(M + 1, y + 1, 4, 4, DORADO)
-      const lineas = partirTexto(o.texto, ancho - 14, 9)
-      lineas.forEach((l, i) => doc.texto(l, M + 12, y + i * 11, { tam: 9, color: TINTA }))
-      y += lineas.length * 11 + 5
-    }
-  }
+  // --- unas palabras del staff y para sumar el mes que viene ---
+  const tituloObjetivos = `Para sumar en ${nombreCortoDelMes(mesSiguiente(mes))}`
+  const plan = planDelCierre(doc, b, y)
+  y = dibujarCierre(doc, b, y, tituloObjetivos, plan)
 
   // --- pie ---
   const pie = doc.alto - 74
@@ -329,6 +332,102 @@ function hoja(doc, b, { mes, division, generadoPor }) {
   doc.texto('Rugby M12 · Tucumán Lawn Tennis', der, doc.alto - 32, {
     tam: 7, color: GRIS, alinear: 'der',
   })
+  if (plan.aparte) {
+    hojaDelMensaje(doc, b, { kicker: 'BOLETÍN DEL MES', tituloHoja: tituloDelMes(mes), tituloObjetivos, plan })
+  }
+}
+
+// El mensaje del staff para cada chico: hasta este largo entra siempre en la
+// carilla (lo valida también el servidor)
+export const LARGO_MENSAJE = 500
+export const FIRMA_MENSAJE = 'El staff de la M12'
+
+// El cierre de la hoja, sobre el pie: el mensaje del staff y los objetivos,
+// en el mensual y en el anual. Los objetivos salen de la última evaluación,
+// pero acá llega solo la frase: la hoja no dice notas ni áreas.
+// El mensaje es lo único escrito a mano para él, así que tiene prioridad:
+// primero se le achica la letra (hasta 8,5) para que entren los dos; si no,
+// los objetivos ceden su lugar y el mensaje usa el espacio (hasta 8). Si ni
+// así entra, en vez de encimarse con el pie pasa a una segunda hoja del mismo
+// chico, con los objetivos que tampoco hayan entrado.
+const pieDe = (doc) => doc.alto - 74
+const objetivosEnLineas = (doc, b) => (b.objetivos || []).map((o) => partirTexto(o.texto, doc.ancho - M * 2 - 14, 9))
+const altoDeObjetivos = (lineas) => (lineas.length ? 19 + lineas.reduce((t, l) => t + l.length * 11 + 5, 0) : 0)
+const lineasDelMensaje = (doc, texto, tam) => partirTexto(texto, doc.ancho - M * 2 - 28, tam)
+const altoCajaMensaje = (doc, texto, tam) => lineasDelMensaje(doc, texto, tam).length * (tam + 3) + 25
+// Lo que ocupa el mensaje con su título, a la letra más chica que se acepta
+// en la hoja principal: lo que el resto de la hoja tiene que dejarle libre
+export const lugarMinimoDelMensaje = (doc, b) =>
+  (b.mensaje?.texto ? 19 + altoCajaMensaje(doc, b.mensaje.texto, 8) + 10 : 0)
+
+export function planDelCierre(doc, b, y) {
+  const libre = pieDe(doc) - 12 - y
+  const altoObjetivos = altoDeObjetivos(objetivosEnLineas(doc, b))
+  const texto = b.mensaje?.texto
+  const entranObjetivos = altoObjetivos > 0 && altoObjetivos <= libre
+  if (!texto) return { tam: null, aparte: false, objetivosAca: entranObjetivos, objetivosAparte: false }
+  const altoMensaje = (t) => 19 + altoCajaMensaje(doc, texto, t) + 10
+  const conAmbos = [10, 9.5, 9, 8.5].find((t) => altoMensaje(t) + altoObjetivos <= libre)
+  if (conAmbos != null) return { tam: conAmbos, aparte: false, objetivosAca: altoObjetivos > 0, objetivosAparte: false }
+  const solo = [10, 9.5, 9, 8.5, 8].find((t) => altoMensaje(t) <= libre)
+  if (solo != null) return { tam: solo, aparte: false, objetivosAca: false, objetivosAparte: false }
+  return { tam: 10, aparte: true, objetivosAca: entranObjetivos, objetivosAparte: altoObjetivos > 0 && !entranObjetivos }
+}
+
+function dibujarMensaje(doc, texto, y, tam) {
+  const ancho = doc.ancho - M * 2
+  const lineas = lineasDelMensaje(doc, texto, tam)
+  y = titulo(doc, 'Unas palabras del staff', M, y, ancho)
+  const alto = altoCajaMensaje(doc, texto, tam)
+  doc.rect(M, y, ancho, alto, DORADO_FONDO)
+  doc.rect(M, y, 3, alto, DORADO)
+  marco(doc, M, y, ancho, alto)
+  lineas.forEach((l, i) => doc.texto(l, M + 14, y + 8 + i * (tam + 3), { tam, color: TINTA }))
+  doc.texto(`— ${FIRMA_MENSAJE}`, M + ancho - 12, y + alto - 14, {
+    tam: 8, negrita: true, color: DORADO_TEXTO, alinear: 'der',
+  })
+  return y + alto + 10
+}
+
+function dibujarObjetivos(doc, b, y, tituloObjetivos) {
+  y = titulo(doc, tituloObjetivos, M, y, doc.ancho - M * 2)
+  objetivosEnLineas(doc, b).forEach((lineas) => {
+    doc.rect(M + 1, y + 1, 4, 4, DORADO)
+    lineas.forEach((l, i) => doc.texto(l, M + 12, y + i * 11, { tam: 9, color: TINTA }))
+    y += lineas.length * 11 + 5
+  })
+  return y
+}
+
+// Lo que va en la hoja principal, según el plan. Devuelve la y donde termina.
+export function dibujarCierre(doc, b, y, tituloObjetivos, plan) {
+  if (b.mensaje?.texto && !plan.aparte) y = dibujarMensaje(doc, b.mensaje.texto, y, plan.tam)
+  if (plan.objetivosAca) y = dibujarObjetivos(doc, b, y, tituloObjetivos)
+  // Aviso de que hay más, si queda un renglón antes del pie
+  if (plan.aparte && y + 12 <= pieDe(doc) - 6) {
+    doc.texto('Sigue en la hoja siguiente: unas palabras del staff para vos.', M, y, {
+      tam: 8, negrita: true, color: DORADO_TEXTO,
+    })
+    y += 14
+  }
+  return y
+}
+
+// La segunda hoja, solo cuando el mensaje no entró en la primera: la misma
+// cabecera con "continuación", el nombre, el mensaje y los objetivos que
+// tampoco entraron
+export function hojaDelMensaje(doc, b, { kicker, tituloHoja, tituloObjetivos, plan }) {
+  doc.nuevaPagina()
+  const der = doc.ancho - M
+  doc.rect(0, 0, doc.ancho, 56, AZUL)
+  doc.rect(0, 56, doc.ancho, 3, DORADO)
+  doc.texto(`${kicker} · CONTINUACIÓN`, M, 12, { tam: 7, negrita: true, color: DORADO })
+  doc.texto(tituloHoja, M, 23, { tam: 19, negrita: true, color: BLANCO })
+  doc.texto('Rugby M12 · Tucumán Lawn Tennis', der, 41, { tam: 8.5, color: [207, 220, 245], alinear: 'der' })
+  doc.texto(nombreDelJugador(b), M, 76, { tam: 16, negrita: true, color: TINTA })
+  let y = dibujarMensaje(doc, b.mensaje.texto, 100, plan.tam)
+  if (plan.objetivosAparte) dibujarObjetivos(doc, b, y + 4, tituloObjetivos)
+  doc.texto('Rugby M12 · Tucumán Lawn Tennis', der, doc.alto - 32, { tam: 7, color: GRIS, alinear: 'der' })
 }
 
 const porcentaje = (v) => (v == null ? '—' : `${v}%`)
@@ -498,7 +597,13 @@ function testsFisicos(doc, x, y, ancho, tests) {
   return yf - 4
 }
 
-function agenda(doc, x, y, ancho, dias) {
+const conApuntes = (d) => d.tarde || d.falto_avisando || d.capitan || d.tiempos
+// Lo que ocupa una columna de la agenda, para decidir si va compacta
+function altoAgenda(dias, compacta) {
+  return 18 + dias.reduce((t, d) => t + (compacta ? 11 : 16 + (conApuntes(d) ? 8 : 0)), 0)
+}
+
+function agenda(doc, x, y, ancho, dias, compacta = false) {
   doc.texto('FECHA', x, y, { tam: 6.5, negrita: true, color: GRIS })
   doc.texto('QUÉ HUBO', x + 48, y, { tam: 6.5, negrita: true, color: GRIS })
   doc.texto('¿FUISTE?', x + ancho, y, { tam: 6.5, negrita: true, color: GRIS, alinear: 'der' })
@@ -506,8 +611,16 @@ function agenda(doc, x, y, ancho, dias) {
   let yf = y + 18
   for (const d of dias) {
     const marca = d.excluido ? ['Lesión', GRIS] : d.presente ? ['Sí', VERDE] : ['No', ROJO]
-    doc.texto(diaCorto(d.fecha), x, yf, { tam: 7.5, color: TINTA })
     const que = d.tipo === 'partido' ? `Partido${d.rival ? ` vs ${d.rival}` : ''}` : 'Entrenamiento'
+    if (compacta) {
+      doc.texto(diaCorto(d.fecha), x, yf, { tam: 7, color: TINTA })
+      doc.texto(recortar(que, ancho - 92, 7), x + 48, yf, { tam: 7, color: TINTA })
+      doc.texto(marca[0], x + ancho, yf, { tam: 7, negrita: true, color: marca[1], alinear: 'der' })
+      doc.linea(x, yf + 8, x + ancho, yf + 8, LINEA_SUAVE, 0.5)
+      yf += 11
+      continue
+    }
+    doc.texto(diaCorto(d.fecha), x, yf, { tam: 7.5, color: TINTA })
     doc.texto(recortar(que, ancho - 92, 7.5), x + 48, yf, { tam: 7.5, color: TINTA })
     doc.texto(marca[0], x + ancho, yf, { tam: 7.5, negrita: true, color: marca[1], alinear: 'der' })
     const apuntes = []

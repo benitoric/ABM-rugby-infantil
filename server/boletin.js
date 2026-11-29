@@ -181,26 +181,26 @@ export async function boletines({ mes = null, anio = null, jugadorId = null }) {
     armarPeriodo = armar
   }
   const armados = await leerGuardado(periodo) || await armarYGuardar(periodo, armarPeriodo)
-  const todos = anio != null ? await sumarMensajes(armados) : armados
+  const todos = await sumarMensajes(armados, periodo)
   if (!jugadorId) return todos
   const propio = todos.jugadores.find((b) => b.jugador.id === jugadorId)
   if (!propio) throw { codigo: 404, error: 'no_existe' }
   return { ...todos, jugadores: [propio] }
 }
 
-// Mensaje del staff para cada chico del anual. No vive en el JSON guardado
-// sino en su propia tabla, y se suma al leerlo: escribirlo es instantáneo y no
-// obliga a rearmar el boletín.
+// Mensaje del staff para cada chico, en el mensual y en el anual (el período
+// es el mes o el año). No vive en el JSON guardado sino en su propia tabla, y
+// se suma al leerlo: escribirlo es instantáneo y no obliga a rearmar nada.
 const LARGO_MENSAJE = 500
 
-async function sumarMensajes(datos) {
+async function sumarMensajes(datos, periodo) {
   const filas = await query(
     `select m.jugador_id, m.texto, m.actualizado_en,
             coalesce(nullif(trim(concat_ws(' ', s.nombre, s.apellido)), ''), m.autor_email) as autor
      from boletin_mensajes m
      left join staff s on s.email = m.autor_email
-     where m.anio = $1`,
-    [datos.anio])
+     where m.periodo = $1`,
+    [periodo])
   const porJugador = Object.fromEntries(filas.map(({ jugador_id, ...m }) => [jugador_id, m]))
   return {
     ...datos,
@@ -208,24 +208,25 @@ async function sumarMensajes(datos) {
   }
 }
 
-// Guarda (o borra, con el texto vacío) el mensaje de un chico para un año
-export async function guardarMensaje({ jugadorId, anio, texto, autorEmail }) {
-  if (!anioValido(anio)) throw { codigo: 400, error: 'anio_invalido' }
+// Guarda (o borra, con el texto vacío) el mensaje de un chico para un mes o
+// un año
+export async function guardarMensaje({ jugadorId, periodo, texto, autorEmail }) {
+  if (!mesValido(periodo) && !anioValido(periodo)) throw { codigo: 400, error: 'periodo_invalido' }
   const limpio = String(texto ?? '').trim()
   if (limpio.length > LARGO_MENSAJE) throw { codigo: 400, error: 'mensaje_largo' }
   const [jugador] = await query('select id from jugadores where id::text = $1', [jugadorId])
   if (!jugador) throw { codigo: 404, error: 'no_existe' }
   if (!limpio) {
-    await query('delete from boletin_mensajes where jugador_id = $1 and anio = $2', [jugador.id, anio])
+    await query('delete from boletin_mensajes where jugador_id = $1 and periodo = $2', [jugador.id, periodo])
     return { mensaje: null }
   }
   await query(
-    `insert into boletin_mensajes (jugador_id, anio, texto, autor_email, actualizado_en)
+    `insert into boletin_mensajes (jugador_id, periodo, texto, autor_email, actualizado_en)
      values ($1, $2, $3, $4, now())
-     on conflict (jugador_id, anio) do update
+     on conflict (jugador_id, periodo) do update
        set texto = excluded.texto, autor_email = excluded.autor_email, actualizado_en = now()`,
-    [jugador.id, anio, limpio, autorEmail])
-  const { jugadores: [b] } = await sumarMensajes({ anio, jugadores: [{ jugador: { id: jugador.id } }] })
+    [jugador.id, periodo, limpio, autorEmail])
+  const { jugadores: [b] } = await sumarMensajes({ jugadores: [{ jugador: { id: jugador.id } }] }, periodo)
   return { mensaje: b.mensaje }
 }
 

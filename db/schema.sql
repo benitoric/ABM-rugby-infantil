@@ -481,17 +481,18 @@ create table if not exists boletines_guardados (
   generado_en timestamptz not null default now()
 );
 
--- Mensaje del staff para cada chico en su boletín anual: unas palabras de
--- cierre de la temporada. Va aparte del guardado (se suma al leerlo), así
--- escribirlo no obliga a rearmar nada. Hasta 500 caracteres, para que entre
--- en la carilla.
+-- Mensaje del staff para cada chico en su boletín: unas palabras para él. Una
+-- fila por jugador y período, que es un mes ('2026-09') o un año ('2026', el
+-- boletín anual). Va aparte del guardado (se suma al leerlo), así escribirlo
+-- no obliga a rearmar nada. Hasta 500 caracteres, para que entre en la carilla.
 create table if not exists boletin_mensajes (
   jugador_id uuid not null references jugadores(id) on delete cascade,
-  anio text not null check (anio ~ '^[0-9]{4}$'),
+  periodo text not null constraint boletin_mensajes_periodo_valido
+    check (periodo ~ '^[0-9]{4}(-(0[1-9]|1[0-2]))?$'),
   texto text not null check (length(texto) between 1 and 500),
   autor_email text,
   actualizado_en timestamptz not null default now(),
-  primary key (jugador_id, anio)
+  primary key (jugador_id, periodo)
 );
 
 -- ---------- encuesta anónima a los jugadores ----------

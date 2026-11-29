@@ -224,14 +224,23 @@ App de gestión de jugadores para el staff de la división M12 de rugby infantil
   y el período del hash puede ser un año (`#/jugadores/boletines/2026`). El
   1 de enero la tarea `cron/boletines` deja armado el anual del año cerrado y
   el aviso lo menciona.
-  **Mensaje del staff** en el anual: unas palabras de cierre para cada chico
-  (`boletin_mensajes`, una fila por jugador y año, hasta 500 caracteres),
-  firmadas "El staff de la M12". Se escribe debajo de la hoja anual con
-  `PUT boletin/:id/mensaje` `{ anio, texto }` (vacío lo borra; cerrado a los
+  **Mensaje del staff**, en el mensual y en el anual: unas palabras para cada
+  chico (`boletin_mensajes`, una fila por jugador y período —el mes
+  `'2026-09'` o el año `'2026'`—, hasta 500 caracteres), firmadas "El staff
+  de la M12". La columna nació como `anio` (solo anual) y la migración la
+  renombra a `periodo` conservando lo escrito. Se escribe debajo de la hoja
+  con `PUT boletin/:id/mensaje` `{ periodo, texto }` (vacío lo borra; `anio`
+  en vez de `periodo` se acepta por las versiones ya abiertas; cerrado a los
   managers como todo `boletin`). No vive en el JSON guardado: `sumarMensajes`
-  lo agrega al leer, así que escribirlo no rearma nada. En el PDF va antes de
-  los objetivos y tiene prioridad: se le achica la letra hasta 8,5 para que
-  entren los dos, y si ni así entran, los objetivos ceden su lugar.
+  lo agrega al leer, así que escribirlo no rearma nada. El cierre de las dos
+  hojas lo resuelven `planDelCierre`/`dibujarCierre` en `src/boletin.js`: el
+  mensaje tiene prioridad sobre los objetivos (se le achica la letra hasta
+  8,5 para que entren los dos; si no, los objetivos ceden y el mensaje baja
+  hasta 8). Si ni así entra, no se encima con el pie: pasa a una segunda
+  hoja del mismo chico (`hojaDelMensaje`, "continuación", con los objetivos
+  que tampoco entraron) y la primera lo avisa. En el mensual, el "Día por
+  día" va compacto (sin el renglón de apuntes) solo cuando así entra el
+  mensaje o cuando sola ya pisaba el pie.
   Los "objetivos del mes" (`src/objetivos.js`) son la única parte que mira la
   última evaluación: se eligen las dos variables más bajas —sin el área social,
   que no se imprime— y al boletín llega solo la frase de qué practicar, nunca

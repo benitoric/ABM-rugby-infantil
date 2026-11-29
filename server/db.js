@@ -154,6 +154,12 @@ export async function migracionesAplicadas(pool) {
         and to_regclass('public.encuesta_pedidos') is not null
         and to_regclass('public.boletin_mensajes') is not null as existe`)
   if (!t.existe) return false
+  // Los mensajes del boletín pasaron de `anio` a `periodo` (mensual y anual)
+  const { rows: [mensajes] } = await pool.query(
+    `select exists (select 1 from information_schema.columns
+       where table_schema = 'public' and table_name = 'boletin_mensajes'
+         and column_name = 'periodo') as existe`)
+  if (!mensajes.existe) return false
   // Migraciones de datos, sin tabla ni columna que las delate: dejan su
   // marca en `ajustes`
   const { rows: [datos] } = await pool.query(
@@ -665,16 +671,28 @@ export async function migrar(pool) {
   await pool.query('alter table encuestas add column if not exists pedido_ayuda jsonb')
   // Quiénes reciben un push por cada respuesta (null = quien la creó)
   await pool.query('alter table encuestas add column if not exists avisar_a jsonb')
-  // Mensaje del staff en el boletín anual (ver db/schema.sql). Testigo en
-  // migracionesAplicadas.
+  // Mensaje del staff en el boletín (ver db/schema.sql). Nació solo para el
+  // anual con la columna `anio`; ahora también es del mensual y la columna es
+  // `periodo` (testigo en migracionesAplicadas). El renombre conserva los
+  // mensajes ya escritos y su clave primaria.
   await pool.query(`create table if not exists boletin_mensajes (
   jugador_id uuid not null references jugadores(id) on delete cascade,
-  anio text not null check (anio ~ '^[0-9]{4}$'),
+  periodo text not null constraint boletin_mensajes_periodo_valido
+    check (periodo ~ '^[0-9]{4}(-(0[1-9]|1[0-2]))?$'),
   texto text not null check (length(texto) between 1 and 500),
   autor_email text,
   actualizado_en timestamptz not null default now(),
-  primary key (jugador_id, anio)
+  primary key (jugador_id, periodo)
 )`)
+  const { rows: [vieja] } = await pool.query(
+    `select exists (select 1 from information_schema.columns
+       where table_schema = 'public' and table_name = 'boletin_mensajes'
+         and column_name = 'anio') as hay`)
+  if (vieja.hay) await pool.query('alter table boletin_mensajes rename column anio to periodo')
+  await pool.query('alter table boletin_mensajes drop constraint if exists boletin_mensajes_anio_check')
+  await pool.query('alter table boletin_mensajes drop constraint if exists boletin_mensajes_periodo_valido')
+  await pool.query(`alter table boletin_mensajes add constraint boletin_mensajes_periodo_valido
+    check (periodo ~ '^[0-9]{4}(-(0[1-9]|1[0-2]))?$')`)
 }
 
 
