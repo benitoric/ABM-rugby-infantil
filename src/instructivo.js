@@ -32,7 +32,8 @@ export const SECCIONES = [
       { t: 'Listado y filtros', d: 'Buscá por nombre, apellido o DNI. Filtros: Activos, Inhabilitados (ficha médica vencida o sin cargar), Lesionados, Inactivos (dados de baja) y Todos.' },
       { t: 'Ficha del jugador', d: 'Tocá un chico para ver todo: datos, puestos, asistencia, evaluaciones, notas de seguimiento, lesiones, tests físicos, capitanías y golpes en la cancha. Desde ahí se edita, se evalúa ("+ Evaluar") y se carga una lesión.' },
       { t: 'Evaluaciones', d: 'Una mirada de 1 a 5 por variable (técnica, táctica, física, actitud y lo social), siempre relativa a la edad. La cabeza de división reparte quién evalúa a quién; con revisión cruzada, un segundo entrenador puntúa sin ver la primera nota y la app marca dónde no coinciden.' },
-      { t: 'Boletines', d: 'Una hoja A4 por chico y por mes, en PDF: asistencia, comparación con la división, distinciones, tests del mes y dos objetivos para practicar. Nunca muestra notas de evaluación: es para el chico y su familia.' },
+      { t: 'Boletines', d: 'Una hoja A4 por chico, en PDF: la del mes o la de la temporada entera (el boletín anual, elegido como "Temporada" en el mismo selector, para cerrar el año). Lleva asistencia, comparación con la división, distinciones, tests físicos y dos objetivos para practicar. Nunca muestra notas de evaluación: es para el chico y su familia.' },
+      { t: 'Mensaje del staff', d: 'Debajo de la hoja de cada chico, el staff le escribe unas palabras propias (hasta 500 caracteres) que salen en su boletín, del mes o anual, firmadas por "El staff de la M12". El listado dice cuántos ya tienen el suyo, y el PDF no se comparte con un mensaje sin guardar.' },
       { t: 'Dónde viven', d: 'Mapa con el barrio o la localidad de cada chico (nunca el domicilio), pooles para compartir viajes y, para el staff, la asistencia según la distancia al club. Un barrio nuevo se ubica una sola vez desde "Sin ubicar".' },
       { t: 'Otros botones', d: '"+ Nuevo" suma un chico; "Importar lista" carga varios de una; "⬇ Evaluaciones" baja todas las evaluaciones en una planilla que abre el Excel (solo cabeza de división).' },
     ],
@@ -113,7 +114,7 @@ export const SECCION_DEMO = {
   titulo: 'Sobre esta versión de prueba',
   items: [
     { t: 'Datos ficticios', d: 'Todos los chicos, el staff y los números son inventados. Podés cargar, editar y borrar lo que quieras: no afecta a ningún club.' },
-    { t: 'Para recorrerla', d: 'Probá abrir la ficha de un chico, un partido ya jugado (sus bloques y tiempos), un boletín del mes pasado, el mapa de "Dónde viven", la gira de fin de año y, si tenés rol de cabeza de división, el informe de gestión y los resultados de la encuesta de mitad de año.' },
+    { t: 'Para recorrerla', d: 'Probá abrir la ficha de un chico, un partido ya jugado (sus bloques y tiempos), un boletín del mes pasado (con el mensaje del staff), el mapa de "Dónde viven", la gira de fin de año y, si tenés rol de cabeza de división, el informe de gestión y los resultados de la encuesta de mitad de año.' },
     { t: 'Tu rol', d: 'Lo que ves depende del rol con el que te invitaron. Si querés probar otro, pedíselo a quien te invitó.' },
   ],
 }

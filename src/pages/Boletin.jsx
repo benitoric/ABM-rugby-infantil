@@ -128,7 +128,7 @@ export default function Boletin({ jugadorId = null, periodo, verDe = null, yo, o
               {' '}{datos.jugadores.length} jugadores.
               {!anual && !datos.division.hay_ranking && ' Mes con pocos eventos: sale sin ranking ni distinciones.'}
               {anual && textoEnCurso(datos) && ` ${textoEnCurso(datos)}`}
-              {anual && ` Con mensaje del staff: ${datos.jugadores.filter((b) => b.mensaje).length} de ${datos.jugadores.length}.`}
+              {` Con mensaje del staff: ${datos.jugadores.filter((b) => b.mensaje).length} de ${datos.jugadores.length}.`}
             </p>
             <button
               className="btn"
@@ -149,7 +149,7 @@ export default function Boletin({ jugadorId = null, periodo, verDe = null, yo, o
                   {b.asistencia.total == null ? 'sin eventos' : `${b.asistencia.total}% de asistencia`}
                   {b.puesto_ranking ? ` · ${b.puesto_ranking}.º de ${b.de_cuantos}` : ''}
                   {b.distinciones.length ? ` · ${b.distinciones.length} ${b.distinciones.length === 1 ? 'distinción' : 'distinciones'}` : ''}
-                  {anual && (b.mensaje ? ' · ✍ con mensaje' : ' · sin mensaje')}
+                  {b.mensaje ? ' · ✍ con mensaje' : ' · sin mensaje'}
                 </div>
               </div>
               <span className="mini">→</span>
@@ -168,15 +168,13 @@ export default function Boletin({ jugadorId = null, periodo, verDe = null, yo, o
           {datos.tipo === 'anual'
             ? <HojaAnual b={elegido} datos={datos} />
             : <Hoja b={elegido} mes={datos.mes} division={datos.division} />}
-          {datos.tipo === 'anual' && (
-            <EditorMensaje
-              key={`${datos.anio}-${elegido.jugador.id}`}
-              b={elegido}
-              anio={datos.anio}
-              onCambio={setMensajeSinGuardar}
-              onGuardado={(m) => mensajeGuardado(elegido.jugador.id, m)}
-            />
-          )}
+          <EditorMensaje
+            key={`${periodo}-${elegido.jugador.id}`}
+            b={elegido}
+            periodo={periodo}
+            onCambio={setMensajeSinGuardar}
+            onGuardado={(m) => mensajeGuardado(elegido.jugador.id, m)}
+          />
           <button
             className="btn"
             style={{ width: '100%' }}
@@ -356,6 +354,8 @@ function Hoja({ b, mes, division }) {
         ))}
       </div>
 
+      <MensajeDelStaff b={b} />
+
       {b.objetivos?.length > 0 && (
         <>
           <h4 className="boletin-titulo">Para sumar en {nombreCortoDelMes(mesSiguiente(mes))}</h4>
@@ -501,15 +501,7 @@ function HojaAnual({ b, datos }) {
         </>
       )}
 
-      {b.mensaje?.texto && (
-        <>
-          <h4 className="boletin-titulo">Unas palabras del staff</h4>
-          <div className="boletin-mensaje">
-            {b.mensaje.texto}
-            <div className="firma">— {FIRMA_MENSAJE}</div>
-          </div>
-        </>
-      )}
+      <MensajeDelStaff b={b} />
 
       {b.objetivos?.length > 0 && (
         <>
@@ -525,9 +517,24 @@ function HojaAnual({ b, datos }) {
   )
 }
 
-// Donde el staff escribe el mensaje de cierre para el chico. Lo ve y lo
-// escribe cualquiera del staff completo; queda quién lo editó por última vez.
-function EditorMensaje({ b, anio, onCambio, onGuardado }) {
+// El mensaje del staff tal como sale en la hoja (mensual y anual)
+function MensajeDelStaff({ b }) {
+  if (!b.mensaje?.texto) return null
+  return (
+    <>
+      <h4 className="boletin-titulo">Unas palabras del staff</h4>
+      <div className="boletin-mensaje">
+        {b.mensaje.texto}
+        <div className="firma">— {FIRMA_MENSAJE}</div>
+      </div>
+    </>
+  )
+}
+
+// Donde el staff escribe el mensaje para el chico, en el boletín del mes o en
+// el anual. Lo ve y lo escribe cualquiera del staff completo; queda quién lo
+// editó por última vez.
+function EditorMensaje({ b, periodo, onCambio, onGuardado }) {
   const guardado = b.mensaje?.texto || ''
   const [texto, setTexto] = useState(guardado)
   const [guardando, setGuardando] = useState(false)
@@ -539,7 +546,7 @@ function EditorMensaje({ b, anio, onCambio, onGuardado }) {
     setGuardando(true)
     setError('')
     try {
-      const r = await api(`boletin/${b.jugador.id}/mensaje`, { method: 'PUT', body: { anio, texto } })
+      const r = await api(`boletin/${b.jugador.id}/mensaje`, { method: 'PUT', body: { periodo, texto } })
       setTexto(r.mensaje?.texto || '')
       onGuardado(r.mensaje)
     } catch {
@@ -555,14 +562,18 @@ function EditorMensaje({ b, anio, onCambio, onGuardado }) {
     <div className="tarjeta">
       <h3>Mensaje del staff para {b.jugador.nombre}</h3>
       <p className="mini" style={{ margin: '4px 0 8px' }}>
-        Unas palabras de cierre de la temporada: sale en su boletín anual, firmado
-        por "{FIRMA_MENSAJE}". Lo lee el propio chico.
+        {esAnio(periodo)
+          ? 'Unas palabras de cierre de la temporada: sale en su boletín anual'
+          : `Unas palabras para él: sale en su boletín de ${tituloDelMes(periodo).toLowerCase()}`},
+        firmado por "{FIRMA_MENSAJE}". Lo lee el propio chico.
       </p>
       <textarea
         value={texto}
         maxLength={LARGO_MENSAJE}
         rows={5}
-        placeholder={`Ej.: ${b.jugador.nombre}, este año creciste mucho en el contacto y nunca bajaste los brazos. ¡Seguí así!`}
+        placeholder={esAnio(periodo)
+          ? `Ej.: ${b.jugador.nombre}, este año creciste mucho en el contacto y nunca bajaste los brazos. ¡Seguí así!`
+          : `Ej.: ${b.jugador.nombre}, este mes se notó tu esfuerzo en los entrenamientos. ¡Vamos por más!`}
         onChange={(e) => setTexto(e.target.value)}
         style={{ width: '100%', border: '1px solid var(--borde)', borderRadius: 10, padding: 8, font: 'inherit', resize: 'vertical' }}
       />

@@ -650,6 +650,35 @@ export async function sembrarDemo(query, { hoy = hoyTucuman(), invitados = [] } 
   await insertar(query, 'procesos_evaluacion', procesos)
   await insertar(query, 'asignaciones_evaluacion', asignaciones)
 
+  // ------------------------------------------------------ mensajes del staff
+  // Unas palabras en los boletines: en el del mes que ya cerró, para la mitad
+  // de los chicos (así se ve cómo queda con y sin), y en el anual de la
+  // temporada, para algunos
+  const [anioHoy, mesHoy] = hoy.split('-').map(Number)
+  const mesCerrado = mesHoy === 1 ? `${anioHoy - 1}-12` : `${anioHoy}-${String(mesHoy - 1).padStart(2, '0')}`
+  const MENSAJES_MES = [
+    (n) => `${n}, este mes se notó tu esfuerzo en cada entrenamiento. ¡Seguí así!`,
+    (n) => `${n}, gracias por alentar siempre a tus compañeros. Eso también es rugby.`,
+    (n) => `Muy buen mes, ${n}. Ahora a trabajar el pase para el lado que menos usás.`,
+    (n) => `${n}, en los partidos se vio cómo creciste en la defensa. ¡Vamos por más!`,
+  ]
+  const MENSAJES_ANIO = [
+    (n) => `${n}, qué temporada hiciste. Llegaste callado y terminaste siendo una de las voces del grupo. ¡Te esperamos el año que viene!`,
+    (n) => `${n}, gracias por tu compromiso en todo el año, con frío y con calor. Se notó en la cancha y en el grupo.`,
+    (n) => `${n}, este año aprendiste a volver de una lesión con paciencia y ganas. Eso también te hace mejor jugador.`,
+  ]
+  const conMensaje = jugadores.filter((j) => j.estado !== 'inactivo')
+  await insertar(query, 'boletin_mensajes', [
+    ...conMensaje.filter((_, k) => k % 2 === 0).map((j, k) => ({
+      jugador_id: j.id, periodo: mesCerrado, texto: MENSAJES_MES[k % MENSAJES_MES.length](j.nombre),
+      autor_email: entrenadores[k % 4], actualizado_en: momento(sumarDias(hoy, -1), '21:00'),
+    })),
+    ...conMensaje.filter((_, k) => k % 5 === 1).map((j, k) => ({
+      jugador_id: j.id, periodo: String(anio), texto: MENSAJES_ANIO[k % MENSAJES_ANIO.length](j.nombre),
+      autor_email: cabeza, actualizado_en: momento(sumarDias(hoy, -1), '22:00'),
+    })),
+  ])
+
   // ------------------------------------------------------------- viajes
   const viajes = []
   const viajeStaff = []

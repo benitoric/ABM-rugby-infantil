@@ -1004,12 +1004,16 @@ async function enrutar(metodo, p, b, req, url) {
   }
 
   // ---------- boletín mensual y anual ----------
-  // `PUT boletin/:jugadorId/mensaje` con { anio, texto }: el mensaje del staff
-  // para ese chico en su boletín anual (texto vacío lo borra). Como todo
+  // `PUT boletin/:jugadorId/mensaje` con { periodo, texto }: el mensaje del
+  // staff para ese chico en su boletín del mes ('2026-09') o anual ('2026');
+  // texto vacío lo borra. `anio` en vez de `periodo` es la forma de cuando
+  // existía solo el del anual (versiones de la app ya abiertas). Como todo
   // `boletin`, cerrado a los managers.
   if (p[0] === 'boletin' && p[1] && p[2] === 'mensaje' && metodo === 'PUT') {
     const { guardarMensaje } = await import('./boletin.js')
-    return guardarMensaje({ jugadorId: p[1], anio: String(b?.anio || ''), texto: b?.texto, autorEmail: yo.email })
+    return guardarMensaje({
+      jugadorId: p[1], periodo: String(b?.periodo || b?.anio || ''), texto: b?.texto, autorEmail: yo.email,
+    })
   }
 
   // `boletin?mes=YYYY-MM` trae el de todos los jugadores activos;
