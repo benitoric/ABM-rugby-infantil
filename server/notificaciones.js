@@ -18,12 +18,17 @@ export async function avisarBoletines() {
   const [anio, numero] = mes.split('-')
   const nombre = `${MESES[Number(numero) - 1]} de ${anio}`
 
+  // El 1 de enero cierra también la temporada: además de los de diciembre
+  // salen los boletines anuales del año que terminó
+  const cierraTemporada = numero === '12'
+
   // Se dejan armados y guardados antes de avisar, así el primero que los
   // abre los tiene al instante. Si falla, el aviso sale igual: se arman al
   // abrirlos.
   try {
     const { boletines } = await import('./boletin.js')
     await boletines({ mes })
+    if (cierraTemporada) await boletines({ anio })
   } catch (e) {
     console.error('No se pudieron dejar armados los boletines', e)
   }
@@ -36,12 +41,19 @@ export async function avisarBoletines() {
   if (!marca.length) return { mes, avisados: 0, repetido: true }
 
   // Los managers no ven los boletines: el aviso va solo a los entrenadores
-  const avisados = await enviar(await suscripcionesDeEntrenadores(), {
-    titulo: `📄 Boletines de ${nombre}`,
-    cuerpo: 'Ya están los boletines del mes para repartir entre los chicos.',
-    url: '#jugadores',
-    tag: `boletines-${mes}`,
-  })
+  const avisados = await enviar(await suscripcionesDeEntrenadores(), cierraTemporada
+    ? {
+        titulo: `📄 Boletines de diciembre y de la temporada ${anio}`,
+        cuerpo: 'Ya están los de diciembre y el boletín anual de cada chico para cerrar el año.',
+        url: `./#/jugadores/boletines/${anio}`,
+        tag: `boletines-${mes}`,
+      }
+    : {
+        titulo: `📄 Boletines de ${nombre}`,
+        cuerpo: 'Ya están los boletines del mes para repartir entre los chicos.',
+        url: '#jugadores',
+        tag: `boletines-${mes}`,
+      })
   return { mes, avisados }
 }
 

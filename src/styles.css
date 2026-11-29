@@ -1318,6 +1318,16 @@ details.tarjeta summary {
   .boletin-test .valor { text-align: left; }
 }
 
+/* Boletín anual: los doce meses van en dos filas de seis en el celular */
+.boletin-meses.doce { row-gap: 10px; }
+@media (min-width: 520px) {
+  .boletin-meses.doce { grid-template-columns: repeat(12, 1fr); gap: 4px; }
+  .boletin-meses.doce .vos, .boletin-meses.doce .division { width: 9px; }
+}
+/* Tests del año: nombre y cómo le fue arriba, las marcas abajo */
+.boletin-test.anual { grid-template-columns: 1fr auto; }
+.boletin-test.anual .detalle { grid-column: 1 / -1; color: var(--texto-suave); font-size: 0.7rem; }
+
 /* Objetivos del mes que viene: invitación, no señalamiento */
 .boletin-objetivos { list-style: none; display: flex; flex-direction: column; gap: 6px; }
 .boletin-objetivos li {

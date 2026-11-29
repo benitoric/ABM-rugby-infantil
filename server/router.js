@@ -1003,11 +1003,14 @@ async function enrutar(metodo, p, b, req, url) {
     })
   }
 
-  // ---------- boletín mensual ----------
+  // ---------- boletín mensual y anual ----------
   // `boletin?mes=YYYY-MM` trae el de todos los jugadores activos;
-  // `boletin/:jugadorId?mes=...`, el de uno solo. Nunca incluye evaluaciones.
+  // `boletin/:jugadorId?mes=...`, el de uno solo. Con `anio=YYYY` en vez de
+  // `mes`, el boletín anual de la temporada. Nunca incluye evaluaciones.
   if (p[0] === 'boletin' && metodo === 'GET') {
     const { boletines } = await import('./boletin.js')
+    const anio = url.searchParams.get('anio')
+    if (anio) return boletines({ anio, jugadorId: p[1] || null })
     const [{ mes: mesEnCurso }] = await query(
       `select to_char(now() at time zone 'America/Argentina/Tucuman', 'YYYY-MM') as mes`)
     return boletines({

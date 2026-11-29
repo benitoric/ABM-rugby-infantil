@@ -209,6 +209,21 @@ App de gestión de jugadores para el staff de la división M12 de rugby infantil
   (`VERSION_GUARDADO`): al cambiar lo que lleva un boletín se sube y los
   guardados viejos se rearman solos. Por las dudas, un guardado de otro día
   se rearma. La tarea del día 1 deja armado el mes cerrado antes de avisar.
+  **Boletín anual** (cierre de la temporada): mismas reglas y misma ruta con
+  `anio=YYYY` en vez de `mes` (`armarAnual` en `server/boletin.js`; textos y
+  PDF en `src/boletinAnual.js`, que reutiliza las piezas de dibujo de
+  `src/boletin.js`). Lleva la asistencia del año, el ranking anual, el año mes
+  a mes, el mejor mes, los meses sin faltar (100% con 3 eventos o más) y en el
+  podio, distinciones del año, rugby jugado, puntualidad, los tests de la
+  primera a la última medición del año con la mejor marca, y los objetivos
+  para el año siguiente; en vez del día por día. Mientras el año sigue, va
+  hasta hoy (`en_curso`, `hasta_el`). Se guarda en `boletines_guardados` con
+  el año a secas como clave, y como texto el año queda antes que sus meses,
+  así que `borrarDesde` lo tira aparte: una carga de septiembre tira el anual
+  de ese año. Se elige en el mismo selector de Boletines ("Temporada 2026")
+  y el período del hash puede ser un año (`#/jugadores/boletines/2026`). El
+  1 de enero la tarea `cron/boletines` deja armado el anual del año cerrado y
+  el aviso lo menciona.
   Los "objetivos del mes" (`src/objetivos.js`) son la única parte que mira la
   última evaluación: se eligen las dos variables más bajas —sin el área social,
   que no se imprime— y al boletín llega solo la frase de qué practicar, nunca

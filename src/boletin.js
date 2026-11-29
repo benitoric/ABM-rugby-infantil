@@ -531,3 +531,11 @@ function recortar(texto, ancho, tam) {
   const linea = partirTexto(texto, ancho, tam)[0]
   return linea === texto ? texto : `${linea}…`
 }
+
+// Piezas de dibujo que reutiliza el boletín anual (src/boletinAnual.js), así
+// las dos hojas se ven iguales
+export const COLORES = {
+  AZUL, AZUL_CLARO, AZUL_PALIDO, DORADO, DORADO_FONDO, DORADO_BORDE, DORADO_TEXTO,
+  TINTA, GRIS, BORDE, LINEA_SUAVE, VERDE, AMBAR, AMBAR_FONDO, AMBAR_TEXTO, ROJO, BLANCO,
+}
+export { M as MARGEN, porcentaje, marco, titulo, barra, evolucion, medallas, lista, recortar }

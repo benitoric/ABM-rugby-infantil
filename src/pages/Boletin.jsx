@@ -7,92 +7,115 @@ import {
   nombreDelJugador, nombreDelTest, puestosDelJugador, puestosJugados, textoLesion, tituloDelMes,
   ultimosMeses, valorDelTest,
 } from '../boletin.js'
+import {
+  aniosDisponibles, esAnio, evolucionDelTestAnual, filasDeJuegoAnual, filasDelAnio,
+  filasDePuntualidadAnual, generarBoletinAnualPDF, mensajeDelAnio, nombreArchivoBoletinAnual,
+  textoEnCurso, textoLesionAnual, tituloDelAnio, valorMedicion,
+} from '../boletinAnual.js'
 
-// Boletín mensual de desempeño, escrito para el propio jugador. Asistencia,
-// rugby jugado y tests físicos del mes: nunca muestra nada de las evaluaciones.
-// La posición (mes y chico elegido) la maneja Jugadores desde el hash: acá
-// llega por props y se pide cambiarla con onMes / onVer.
-export default function Boletin({ jugadorId = null, mes, verDe = null, yo, onMes, onVer, onVolver }) {
+// Boletín de desempeño, escrito para el propio jugador. Asistencia, rugby
+// jugado y tests físicos: nunca muestra nada de las evaluaciones. El período
+// es un mes ('2026-09') o la temporada entera ('2026', el boletín anual).
+// La posición (período y chico elegido) la maneja Jugadores desde el hash:
+// acá llega por props y se pide cambiarla con onPeriodo / onVer.
+export default function Boletin({ jugadorId = null, periodo, verDe = null, yo, onPeriodo, onVer, onVolver }) {
   const meses = ultimosMeses(12)
+  const anios = aniosDisponibles(meses)
+  const anual = esAnio(periodo)
   const [datos, setDatos] = useState(null)
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState('')
   const [compartiendo, setCompartiendo] = useState('')
 
-  async function cargar(m = mes) {
+  async function cargar() {
     setCargando(true)
     setError('')
     try {
-      const ruta = jugadorId ? `boletin/${jugadorId}?mes=${m}` : `boletin?mes=${m}`
-      setDatos(await api(ruta))
+      const clave = anual ? `anio=${periodo}` : `mes=${periodo}`
+      setDatos(await api(jugadorId ? `boletin/${jugadorId}?${clave}` : `boletin?${clave}`))
     } catch {
       setError('No se pudo armar el boletín. Probá de nuevo.')
     }
     setCargando(false)
   }
-  useEffect(() => { cargar() }, [mes, jugadorId])
+  useEffect(() => { setDatos(null); cargar() }, [periodo, jugadorId])
 
   async function compartir(b = null) {
     const lista = b ? [b] : datos.jugadores
     if (!lista.length) return
     setCompartiendo(b ? b.jugador.id : 'todos')
     try {
-      const blob = generarBoletinPDF({
-        mes: datos.mes,
-        division: datos.division,
-        jugadores: lista,
-        generadoPor: yo?.nombre || yo?.email,
-      })
-      await compartirArchivo(
-        blob,
-        nombreArchivoBoletin(datos.mes, b),
-        b ? `Boletín de ${nombreDelJugador(b)} · ${tituloDelMes(datos.mes)}`
-          : `Boletines de ${tituloDelMes(datos.mes)}`)
+      const generadoPor = yo?.nombre || yo?.email
+      if (datos.tipo === 'anual') {
+        await compartirArchivo(
+          generarBoletinAnualPDF({ datos, jugadores: lista, generadoPor }),
+          nombreArchivoBoletinAnual(datos.anio, b),
+          b ? `Boletín anual de ${nombreDelJugador(b)} · ${tituloDelAnio(datos.anio)}`
+            : `Boletines anuales · ${tituloDelAnio(datos.anio)}`)
+      } else {
+        await compartirArchivo(
+          generarBoletinPDF({ mes: datos.mes, division: datos.division, jugadores: lista, generadoPor }),
+          nombreArchivoBoletin(datos.mes, b),
+          b ? `Boletín de ${nombreDelJugador(b)} · ${tituloDelMes(datos.mes)}`
+            : `Boletines de ${tituloDelMes(datos.mes)}`)
+      }
     } catch {
       setError('No se pudo generar el PDF.')
     }
     setCompartiendo('')
   }
 
-  const elegido = datos?.jugadores.find((b) => b.jugador.id === verDe) ||
-    (jugadorId ? datos?.jugadores[0] : null)
+  // Los datos que llegan son los del período pedido (al cambiar de período se
+  // vacían): así una hoja anual nunca se dibuja con datos de un mes
+  const listos = datos && (anual ? datos.tipo === 'anual' : datos.tipo !== 'anual')
+  const titulo = anual ? `la ${tituloDelAnio(periodo).toLowerCase()}` : tituloDelMes(periodo).toLowerCase()
+  const elegido = listos && (datos.jugadores.find((b) => b.jugador.id === verDe) ||
+    (jugadorId ? datos.jugadores[0] : null))
 
   return (
     <div className="contenido">
       <div className="fila entre">
         <button className="btn sec chico" onClick={onVolver}>← Volver</button>
         <select
-          value={mes}
-          onChange={(e) => onMes(e.target.value)}
+          value={periodo}
+          onChange={(e) => onPeriodo(e.target.value)}
           style={{ border: '1px solid var(--borde)', borderRadius: 10, padding: '6px 8px' }}
         >
-          {meses.map((m) => <option key={m} value={m}>{tituloDelMes(m)}</option>)}
+          <optgroup label="Boletín anual">
+            {anios.map((a) => <option key={a} value={a}>{tituloDelAnio(a)}</option>)}
+          </optgroup>
+          <optgroup label="Boletín del mes">
+            {meses.map((m) => <option key={m} value={m}>{tituloDelMes(m)}</option>)}
+          </optgroup>
         </select>
       </div>
 
-      {cargando && <div className="vacio">Armando el boletín…</div>}
+      {(cargando || (datos && !listos)) && <div className="vacio">Armando el boletín…</div>}
       {error && <div className="error">{error}</div>}
 
-      {!cargando && datos && !datos.jugadores.length && (
-        <div className="vacio">No hay jugadores activos para este mes.</div>
+      {!cargando && listos && !datos.jugadores.length && (
+        <div className="vacio">No hay jugadores activos para este período.</div>
       )}
 
-      {!cargando && datos && datos.division.eventos === 0 && (
+      {!cargando && listos && datos.division.eventos === 0 && (
         <div className="vacio">
-          En {tituloDelMes(datos.mes).toLowerCase()} no hubo eventos con asistencia
-          tomada, así que todavía no hay nada para contar.
+          En {titulo} no hubo eventos con asistencia tomada, así que todavía no
+          hay nada para contar.
         </div>
       )}
 
-      {!cargando && datos && datos.division.eventos > 0 && !elegido && (
+      {!cargando && listos && datos.division.eventos > 0 && !elegido && (
         <>
           <div className="tarjeta">
-            <h3>Boletines de {tituloDelMes(datos.mes).toLowerCase()}</h3>
+            <h3>{anual ? `Boletines anuales · ${tituloDelAnio(periodo)}` : `Boletines de ${titulo}`}</h3>
             <p className="mini" style={{ margin: '4px 0 8px' }}>
-              {datos.division.eventos} eventos con asistencia tomada ·
+              {anual
+                ? `${datos.division.entrenamientos} entrenamientos y ${datos.division.partidos} partidos con asistencia tomada`
+                : `${datos.division.eventos} eventos con asistencia tomada`} ·
               promedio de la división {datos.division.promedio}% ·
               {' '}{datos.jugadores.length} jugadores.
-              {!datos.division.hay_ranking && ' Mes con pocos eventos: sale sin ranking ni distinciones.'}
+              {!anual && !datos.division.hay_ranking && ' Mes con pocos eventos: sale sin ranking ni distinciones.'}
+              {anual && textoEnCurso(datos) && ` ${textoEnCurso(datos)}`}
             </p>
             <button
               className="btn"
@@ -128,7 +151,9 @@ export default function Boletin({ jugadorId = null, mes, verDe = null, yo, onMes
               ← Todos los jugadores
             </button>
           )}
-          <Hoja b={elegido} mes={datos.mes} division={datos.division} />
+          {datos.tipo === 'anual'
+            ? <HojaAnual b={elegido} datos={datos} />
+            : <Hoja b={elegido} mes={datos.mes} division={datos.division} />}
           <button
             className="btn"
             style={{ width: '100%' }}
@@ -317,6 +342,151 @@ function Hoja({ b, mes, division }) {
       )}
 
       <div className="boletin-pie">{mensajeDelMes(b, division)}</div>
+    </div>
+  )
+}
+
+// La hoja anual tal como sale impresa (src/boletinAnual.js dibuja el PDF)
+function HojaAnual({ b, datos }) {
+  const { anio, division } = datos
+  const a = b.asistencia
+  const { principal, otros } = puestosDelJugador(b)
+  const lesion = textoLesionAnual(b)
+  const enCurso = textoEnCurso(datos)
+  const diferencia = contraElPromedio(b, division.promedio)
+  const arriba = a.total != null && division.promedio != null && a.total >= division.promedio
+  const destacados = filasDelAnio(b)
+  const conPuestos = (filas) => filas.map(([r, v]) => [r, Array.isArray(v) ? (v.join(' · ') || '—') : v])
+
+  return (
+    <div className="tarjeta hoja-boletin">
+      <div className="boletin-cabecera">
+        <div>
+          <div className="boletin-kicker">Boletín del año</div>
+          <h2>{tituloDelAnio(anio)}</h2>
+        </div>
+        <div className="mini">Rugby M12 · Tucumán Lawn Tennis</div>
+      </div>
+
+      <div className="fila entre" style={{ marginTop: 12 }}>
+        <h3 style={{ fontSize: '1.15rem' }}>{nombreDelJugador(b)}</h3>
+        <span className="mini">
+          {[principal, otros.length ? `también: ${otros.join(', ')}` : null].filter(Boolean).join(' · ')}
+        </span>
+      </div>
+
+      {enCurso && <div className="mini" style={{ marginTop: 4 }}>{enCurso}</div>}
+      {lesion && <div className="boletin-nota">{lesion}</div>}
+
+      <div className="stat-grid" style={{ marginTop: 12 }}>
+        <div className="stat">
+          <div className="valor">{a.total == null ? '—' : `${a.total}%`}</div>
+          <div className="etiqueta">Asistencia del año</div>
+          <div className="mini">{a.presentes} de {a.contables}</div>
+        </div>
+        <div className="stat">
+          <div className="valor">{a.entrenamientos == null ? '—' : `${a.entrenamientos}%`}</div>
+          <div className="etiqueta">Entrenamientos</div>
+          <div className="mini">{a.entrenamientos_presentes} de {a.entrenamientos_contables}</div>
+        </div>
+        <div className="stat">
+          <div className="valor">{a.partidos == null ? '—' : `${a.partidos}%`}</div>
+          <div className="etiqueta">Partidos</div>
+          <div className="mini">{a.partidos_presentes} de {a.partidos_contables}</div>
+        </div>
+        <div className="stat">
+          <div className="valor">{b.puesto_ranking ? `${b.puesto_ranking}.º` : '—'}</div>
+          <div className="etiqueta">En la división</div>
+          <div className="mini">entre {b.de_cuantos} jugadores</div>
+        </div>
+      </div>
+
+      <h4 className="boletin-titulo">Vos y el resto de la M12</h4>
+      <Barra rotulo="Vos" valor={a.total} propia />
+      <Barra rotulo="Promedio de la división" valor={division.promedio} />
+      {diferencia && (
+        <div className="mini" style={{ marginTop: 4, fontWeight: 700, color: arriba ? 'var(--ok)' : 'var(--warn)' }}>
+          {diferencia}
+        </div>
+      )}
+      {destacados.length > 0 && <div style={{ marginTop: 8 }}><Lista filas={destacados} /></div>}
+
+      <h4 className="boletin-titulo">Tu año mes a mes</h4>
+      <div className="boletin-meses doce">
+        {b.evolucion.map((m) => (
+          <div key={m.mes} className={`boletin-mes ${m.mes === b.mejor_mes?.mes ? 'actual' : ''}`}>
+            <span className="pct">{m.jugador == null ? '—' : `${m.jugador}%`}</span>
+            <span className="par">
+              <span className="vos" style={{ height: `${(m.jugador || 0) * 0.46}px` }} />
+              <span className="division" style={{ height: `${(m.division || 0) * 0.46}px` }} />
+            </span>
+            <span className="nombre">{mesCorto(m.mes)}</span>
+          </div>
+        ))}
+      </div>
+      {b.mejor_mes && <div className="mini" style={{ marginTop: 4 }}>En dorado, tu mejor mes.</div>}
+
+      {b.distinciones.length > 0 && (
+        <>
+          <h4 className="boletin-titulo">Lo que te ganaste este año</h4>
+          <div className="boletin-medallas">
+            {b.distinciones.map((d) => (
+              <div key={d.tipo} className="boletin-medalla">
+                <span className="marca">{d.marca}</span>
+                <span className="texto"><b>{d.titulo}</b><small>{d.detalle}</small></span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      <div className="boletin-dos">
+        <div>
+          <h4 className="boletin-titulo">Tu rugby del año</h4>
+          <Lista filas={conPuestos(filasDeJuegoAnual(b))} />
+        </div>
+        <div>
+          <h4 className="boletin-titulo">Puntualidad y avisos</h4>
+          <Lista filas={filasDePuntualidadAnual(b)} />
+        </div>
+      </div>
+
+      {b.tests.length > 0 && (
+        <>
+          <h4 className="boletin-titulo">Tus tests físicos del año</h4>
+          <div className="boletin-tests">
+            {b.tests.map((t) => {
+              const { texto, tono } = evolucionDelTestAnual(t)
+              const partes = [
+                t.mediciones > 1 && `primera ${valorMedicion(t, t.primera)} (${diaCorto(t.primera.fecha)})`,
+                `${t.mediciones > 1 ? 'última' : 'medición'} ${valorMedicion(t, t.ultima)} (${diaCorto(t.ultima.fecha)})`,
+                t.mejor && t.mediciones > 1 && `tu mejor marca ${valorMedicion(t, t.mejor)}`,
+              ].filter(Boolean)
+              return (
+                <div key={t.test} className="boletin-test anual">
+                  <span className="nombre">
+                    {nombreDelTest(t)}
+                    <small>{t.mediciones === 1 ? '1 medición' : `${t.mediciones} mediciones`}</small>
+                  </span>
+                  <span className={`cambio ${tono}`}>{texto}</span>
+                  <span className="detalle">{partes.join(' · ')}</span>
+                </div>
+              )
+            })}
+          </div>
+        </>
+      )}
+
+      {b.objetivos?.length > 0 && (
+        <>
+          <h4 className="boletin-titulo">Para sumar en {Number(anio) + 1}</h4>
+          <ul className="boletin-objetivos">
+            {b.objetivos.map((o) => <li key={o.clave}>{o.texto}</li>)}
+          </ul>
+        </>
+      )}
+
+      <div className="boletin-pie">{mensajeDelAnio(b, division, anio)}</div>
     </div>
   )
 }
