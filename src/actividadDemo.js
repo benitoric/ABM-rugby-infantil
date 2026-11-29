@@ -101,6 +101,7 @@ export function describirAccion(metodo, p) {
       if (b === 'pedidos') return 'Atendió un pedido para hablar'
       return borra ? 'Borró una encuesta' : 'Editó una encuesta'
     case 'boletin':
+      if (a === 'reparto') return borra ? 'Canceló el reparto de mensajes de un boletín' : 'Repartió los mensajes de un boletín'
       return 'Escribió un mensaje en un boletín'
     case 'lugares':
       if (a === 'club') return 'Movió el club en el mapa'

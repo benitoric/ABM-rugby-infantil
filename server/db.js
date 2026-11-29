@@ -152,7 +152,8 @@ export async function migracionesAplicadas(pool) {
         and to_regclass('public.jugadores_historial_estado') is not null
         and to_regclass('public.lugares_alias') is not null
         and to_regclass('public.encuesta_pedidos') is not null
-        and to_regclass('public.boletin_mensajes') is not null as existe`)
+        and to_regclass('public.boletin_mensajes') is not null
+        and to_regclass('public.boletin_reparto') is not null as existe`)
   if (!t.existe) return false
   // Los mensajes del boletín pasaron de `anio` a `periodo` (mensual y anual)
   const { rows: [mensajes] } = await pool.query(
@@ -693,6 +694,16 @@ export async function migrar(pool) {
   await pool.query('alter table boletin_mensajes drop constraint if exists boletin_mensajes_periodo_valido')
   await pool.query(`alter table boletin_mensajes add constraint boletin_mensajes_periodo_valido
     check (periodo ~ '^[0-9]{4}(-(0[1-9]|1[0-2]))?$')`)
+  // Reparto de los mensajes entre el staff (ver db/schema.sql). Testigo en
+  // migracionesAplicadas.
+  await pool.query(`create table if not exists boletin_reparto (
+  periodo text not null,
+  jugador_id uuid not null references jugadores(id) on delete cascade,
+  staff_email text not null references staff(email) on delete cascade,
+  asignado_por text,
+  creado_en timestamptz not null default now(),
+  primary key (periodo, jugador_id)
+)`)
 }
 
 

@@ -495,6 +495,19 @@ create table if not exists boletin_mensajes (
   primary key (jugador_id, periodo)
 );
 
+-- A quién del staff le toca escribir el mensaje de cada chico en el boletín
+-- de un período (mes o año). Es una guía para repartir el trabajo: cualquiera
+-- del staff puede escribir cualquier mensaje, y el de un chico cuenta como
+-- hecho lo escriba quien lo escriba.
+create table if not exists boletin_reparto (
+  periodo text not null,
+  jugador_id uuid not null references jugadores(id) on delete cascade,
+  staff_email text not null references staff(email) on delete cascade,
+  asignado_por text,
+  creado_en timestamptz not null default now(),
+  primary key (periodo, jugador_id)
+);
+
 -- ---------- encuesta anónima a los jugadores ----------
 -- Los chicos la contestan desde el celular (el suyo o el del tutor) con un
 -- link personal de un solo uso, sin login. Cada encuesta guarda sus propias
