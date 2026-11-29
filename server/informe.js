@@ -33,7 +33,9 @@ const esFecha = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || '')
 
 // Un evento vigente es el que no está suspendido del todo: un partido con un
 // bloque suspendido y otro jugado cuenta (mismo criterio que el resto).
-const EVENTO_VIGENTE = `(not e.suspendido and (
+// El entrenamiento marcado "solo para tests" tampoco cuenta: se cargó para
+// registrar tests de antes de usar la app (ver eventoVigente en el router).
+const EVENTO_VIGENTE = `(not e.suspendido and not e.solo_tests and (
   not exists (select 1 from bloques bl where bl.evento_id = e.id)
   or exists (select 1 from bloques bl where bl.evento_id = e.id and not bl.suspendido)))`
 
@@ -171,7 +173,7 @@ function sqlActivoEn(fecha) {
     case when ${ultimo} is not null then ${ultimo} <> 'inactivo'
     else (j.estado <> 'inactivo'
           or exists (select 1 from evento_plantel ep join eventos e on e.id = ep.evento_id
-                     where ep.jugador_id = j.id and e.fecha >= ${fecha})
+                     where ep.jugador_id = j.id and e.fecha >= ${fecha} and not e.solo_tests)
           or j.updated_at::date > ${fecha})
     end))`
 }
@@ -269,7 +271,7 @@ async function eventosDe(desde, hasta) {
             exists (select 1 from trabajo_fisico tf where tf.evento_id = e.id) as planilla_fisica,
             (select v.nombre from viajes v where v.evento_id = e.id) as encuentro
      from eventos e
-     where e.fecha between $1 and $2
+     where e.fecha between $1 and $2 and not e.solo_tests
      order by e.fecha, e.created_at`, [desde, hasta])
 }
 
@@ -504,9 +506,9 @@ async function staffDe(desde, hasta, eventos) {
        (select count(*)::int from tests_fisicos t
         where t.autor_email = s.email and t.fecha between $1 and $2) as tests,
        (select count(*)::int from plan_tecnico pt join eventos e on e.id = pt.evento_id
-        where pt.autor_email = s.email and e.fecha between $1 and $2) as planes,
+        where pt.autor_email = s.email and e.fecha between $1 and $2 and not e.solo_tests) as planes,
        (select count(*)::int from trabajo_fisico tf join eventos e on e.id = tf.evento_id
-        where tf.autor_email = s.email and e.fecha between $1 and $2) as planillas,
+        where tf.autor_email = s.email and e.fecha between $1 and $2 and not e.solo_tests) as planillas,
        (select count(*)::int from seguimientos sg
         where sg.autor_email = s.email and sg.fecha between $1 and $2) as seguimientos,
        (select count(*)::int from viaje_staff vs join viajes v on v.id = vs.viaje_id
@@ -878,7 +880,7 @@ async function lesionesDe(desde, hasta, marcas) {
       `select 'entrenamiento' as tipo, a.condicion, a.lesion_atendida, e.fecha::text as fecha,
               j.nombre, j.apellido
        from asistencias a join eventos e on e.id = a.evento_id join jugadores j on j.id = a.jugador_id
-       where a.condicion is not null and e.fecha between $1 and $2
+       where a.condicion is not null and e.fecha between $1 and $2 and not e.solo_tests
        union all
        select 'partido', ap.condicion, ap.lesion_atendida, e.fecha::text, j.nombre, j.apellido
        from asistencias_partido ap join eventos e on e.id = ap.evento_id join jugadores j on j.id = ap.jugador_id

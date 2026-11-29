@@ -203,6 +203,10 @@ create table if not exists eventos (
   -- pero para los eventos anteriores a la carga del plantel en la app ese
   -- cálculo se queda corto. Con este valor se corrige el evento puntual.
   plazas_manual int check (plazas_manual >= 1),
+  -- Entrenamiento cargado solo para registrar tests físicos de antes de que se
+  -- usara la app: su asistencia está para poder cargar los tests, pero no
+  -- cuenta para nada más (porcentajes, faltas, boletín, informe, gráficos).
+  solo_tests boolean not null default false,
   created_at timestamptz not null default now()
 );
 

@@ -110,6 +110,7 @@ export default function Entrenamientos({ yo }) {
                 Entrenamiento
                 {ev.modalidad && <span className={`badge ${ev.modalidad}`}>{MODALIDADES[ev.modalidad]}</span>}
                 {susp.estado && <span className={`badge susp-${susp.estado}`}>⛔ {susp.texto}</span>}
+                {ev.solo_tests && <span className="badge solo-tests">📁 solo tests</span>}
               </div>
               <div className="mini">
                 {fechaCorta(ev.fecha)}
@@ -412,6 +413,13 @@ function TomarAsistencia({ evento: eventoInicial, onVolver }) {
           <div key={bl.numero} className="mini">{lineaBloque(bl)}</div>
         ))}
         {evento.notas && <p className="mini" style={{ marginTop: 6 }}>📝 {evento.notas}</p>}
+        {evento.solo_tests && (
+          <p className="aviso" style={{ marginTop: 8 }}>
+            📁 Solo para cargar tests físicos: la asistencia de este entrenamiento
+            está para poder cargar las mediciones y no cuenta para nada más
+            (porcentajes, faltas seguidas, gráficos, boletín ni informe).
+          </p>
+        )}
         {suspension.estado && (
           <p className="aviso" style={{ marginTop: 8 }}>
             ⛔ {suspension.texto}. {suspension.estado === 'total'

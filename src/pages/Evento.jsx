@@ -26,6 +26,7 @@ function estadoInicial(evento, tipo) {
       lugar: '',
       notas: '',
       plazas_manual: '',
+      solo_tests: false,
       bloques: [{ ...BLOQUE_VACIO }, { ...BLOQUE_VACIO }],
     }
   }
@@ -40,6 +41,7 @@ function estadoInicial(evento, tipo) {
     lugar: evento.lugar || '',
     notas: evento.notas || '',
     plazas_manual: evento.plazas_manual == null ? '' : String(evento.plazas_manual),
+    solo_tests: !!evento.solo_tests,
     bloques: (evento.bloques || []).map((b) => ({
       id: b.id,
       cerrado: !!b.cerrado_en,
@@ -80,6 +82,8 @@ export function FormEvento({
       lugar: esPartido ? null : f.lugar?.trim() || null,
       notas: f.notas?.trim() || null,
       plazas_manual: f.plazas_manual === '' ? null : Number(f.plazas_manual),
+      // Solo los entrenamientos pueden quedar "solo para tests"
+      ...(esPartido ? {} : { solo_tests: !!f.solo_tests }),
     }
   }
 
@@ -301,7 +305,29 @@ export function FormEvento({
           <textarea value={f.notas} onChange={(e) => editar({ notas: e.target.value })} />
         </div>
 
-        {editando && (
+        {/* Para registrar tests de antes de usar la app hace falta un
+            entrenamiento con asistencia tomada; con esta marca, ese
+            entrenamiento queda solo para los tests y no pesa en nada más. */}
+        {!esPartido && (
+          <div className="campo">
+            <label className="fila" style={{ gap: 8, flexWrap: 'nowrap', alignItems: 'flex-start', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                style={{ width: 'auto', marginTop: 3 }}
+                checked={!!f.solo_tests}
+                onChange={(e) => editar({ solo_tests: e.target.checked })}
+              />
+              <span>📁 Solo para cargar tests físicos</span>
+            </label>
+            <p className="mini">
+              Para registrar tests de antes de usar la app. La asistencia de este
+              entrenamiento queda solo para poder cargar las mediciones: no cuenta
+              para porcentajes, faltas seguidas, gráficos, boletín ni informe.
+            </p>
+          </div>
+        )}
+
+        {editando && !f.solo_tests && (
           <div className="campo">
             <label>Plantel de ese día (para el % de asistencia)</label>
             <input

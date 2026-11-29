@@ -177,8 +177,10 @@ h3 { font-size: 1rem; }
 .badge.dificultad-malo { background: #fee2e2; color: var(--bad); }
 .badge.susp-total { background: #fee2e2; color: var(--bad); }
 .badge.susp-parcial { background: #fef3c7; color: var(--warn); }
+/* Entrenamiento cargado solo para registrar tests viejos */
+.badge.solo-tests { background: #e5e7eb; color: #374151; }
 /* separan del texto que los precede (van al lado del título del evento) */
-.badge.rutina, .badge.extra, .badge.susp-total, .badge.susp-parcial,
+.badge.rutina, .badge.extra, .badge.susp-total, .badge.susp-parcial, .badge.solo-tests,
 .badge[class*='dificultad-'] { margin-left: 6px; }
 
 /* ---------- suspensión de eventos ---------- */
