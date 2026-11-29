@@ -155,6 +155,7 @@ async function main() {
     ['PUT', `boletin/${jugador.id}/mensaje`, { anio: '2026', texto: 'Hola' }],
     ['PUT', `boletin/${jugador.id}/mensaje`, { periodo: '2026-09', texto: 'Hola' }],
     ['GET', 'boletin/reparto'],
+    ['GET', 'boletin/pendientes'],
     ['POST', 'boletin/reparto', { periodo: '2026-09', staff: [ENTRENADOR] }],
     ['DELETE', 'boletin/reparto?periodo=2026-09'],
     ['GET', 'informe?desde=2026-01-01&hasta=2026-03-31'],
@@ -423,6 +424,8 @@ async function main() {
   esperar('entrenador no reparte los mensajes del boletín', r.codigo === 403 && r.datos.error === 'solo_cabeza', r)
   r = await pedir(`boletin/${jugador.id}/mensaje`, { method: 'PUT', token: E, body: { periodo: '2026-09', texto: 'Hola' } })
   esperar('entrenador sí escribe un mensaje', r.codigo === 200 && r.datos.mensaje?.texto === 'Hola', r)
+  r = await pedir('boletin/pendientes', { token: E })
+  esperar('entrenador ve sus mensajes pendientes', r.codigo === 200 && Array.isArray(r.datos), r)
   r = await pedir(`staff/${MANAGER}`, { method: 'PUT', token: E, body: { rol: 'Entrenador' } })
   esperar('entrenador no cambia roles', r.codigo === 403 && r.datos.error === 'solo_cabeza', r)
   r = await pedir(`staff/${MANAGER}`, { method: 'DELETE', token: E })

@@ -273,6 +273,21 @@ export async function repartirMensajes({ periodo, emails, soloSinMensaje = true,
   return { asignados: filas.length, por_staff: porStaff }
 }
 
+// Lo que le falta escribir a cada uno: los chicos que le tocaron en algún
+// reparto y todavía no tienen mensaje en ese período (solo activos, como el
+// boletín). Es la tarjeta del inicio de Jugadores; no arma ningún boletín.
+export async function mensajesPendientes(email) {
+  return query(
+    `select r.periodo, j.id as jugador_id, j.nombre, j.apellido
+     from boletin_reparto r
+     join jugadores j on j.id = r.jugador_id and j.estado <> 'inactivo'
+     where r.staff_email = $1
+       and not exists (select 1 from boletin_mensajes m
+                       where m.jugador_id = r.jugador_id and m.periodo = r.periodo)
+     order by r.periodo desc, j.apellido, j.nombre`,
+    [email])
+}
+
 export async function cancelarReparto(periodo) {
   if (!anioValido(periodo) && !mesValido(periodo)) throw { codigo: 400, error: 'periodo_invalido' }
   const borrados = await query('delete from boletin_reparto where periodo = $1 returning jugador_id', [periodo])

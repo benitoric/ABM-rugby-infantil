@@ -256,7 +256,10 @@ App de gestión de jugadores para el staff de la división M12 de rugby infantil
   cuenta como hecho lo haya escrito quien sea. `sumarMensajes` agrega
   `encargado` a cada chico al leer (no está en el JSON guardado). La pantalla
   muestra el avance de cada uno, a quién le toca cada chico y el filtro "Ver
-  solo los míos que faltan".
+  solo los míos que faltan". `GET boletin/pendientes` (`mensajesPendientes`,
+  sin armar ningún boletín) da lo que a uno le falta escribir, para la
+  tarjeta "✍ Te faltan N mensajes" del inicio de Jugadores, que se vuelve a
+  pedir cada vez que se sale de Boletines.
   Los "objetivos del mes" (`src/objetivos.js`) son la única parte que mira la
   última evaluación: se eligen las dos variables más bajas —sin el área social,
   que no se imprime— y al boletín llega solo la frase de qué practicar, nunca
@@ -431,7 +434,8 @@ App de gestión de jugadores para el staff de la división M12 de rugby infantil
   pantalla de Staff.
 - **Inicio de Jugadores**: las tarjetas que van antes del listado (faltas
   seguidas, golpes y lesiones por revisar, en recuperación, te toca evaluar o
-  revisar, proceso y reparto de evaluaciones, cumpleaños) son `Plegable`
+  revisar, mensajes del boletín por escribir, proceso y reparto de
+  evaluaciones, cumpleaños) son `Plegable`
   (`src/Plegable.jsx`, un `<details>` con estilo de tarjeta) y arrancan
   replegadas, para llegar rápido al listado. El título tiene que decir solo lo
   importante (cuántos faltan, cuántos cumplen, el % del proceso), porque es lo
