@@ -66,7 +66,9 @@ const pct = (presentes, total) => (total ? Math.round((100 * presentes) / total)
 
 // Un evento vigente es el que no está suspendido del todo (mismo criterio que
 // el resto de las estadísticas: un partido con un bloque suspendido cuenta).
-const EVENTO_VIGENTE = `(not e.suspendido and (
+// El entrenamiento marcado "solo para tests" tampoco cuenta: se cargó para
+// registrar tests de antes de usar la app (ver eventoVigente en el router).
+const EVENTO_VIGENTE = `(not e.suspendido and not e.solo_tests and (
   not exists (select 1 from bloques bl where bl.evento_id = e.id)
   or exists (select 1 from bloques bl where bl.evento_id = e.id and not bl.suspendido)))`
 

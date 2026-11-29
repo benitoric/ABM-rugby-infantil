@@ -61,7 +61,7 @@ const COLS_LESION = `id, jugador_id, fecha::text as fecha, descripcion,
 const COLS_EVENTO = `id, tipo, fecha::text as fecha, hora::text as hora,
   hora_fin::text as hora_fin, modalidad, rival, lugar, notas,
   created_at::text as created_at,
-  suspendido, motivo_suspension, nota_suspension, plazas_manual`
+  suspendido, motivo_suspension, nota_suspension, plazas_manual, solo_tests`
 
 // Congela QUIÉNES formaban el plantel la primera vez que se toma asistencia de
 // un evento: los no dados de baja, más cualquiera con marca en el evento. Va
@@ -724,8 +724,11 @@ const FALTAS_SEGUIDAS_AVISO = 3
 // solo del recordatorio.
 const DIAS_AVISO_GOLPE = 14
 
+// Tampoco cuenta el entrenamiento marcado "solo para tests" (`solo_tests`):
+// se carga para registrar tests de antes de usar la app, y su asistencia no
+// tiene que pesar en porcentajes, faltas seguidas, gráficos ni nada más.
 function eventoVigente(alias) {
-  return `(not ${alias}.suspendido and (
+  return `(not ${alias}.suspendido and not ${alias}.solo_tests and (
     not exists (select 1 from bloques bl where bl.evento_id = ${alias}.id)
     or exists (select 1 from bloques bl where bl.evento_id = ${alias}.id and not bl.suspendido)))`
 }
@@ -1662,7 +1665,7 @@ async function enrutar(metodo, p, b, req, url) {
                 tf.variables, tf.carga, tf.observaciones, tf.autor_email
          from eventos e
          left join trabajo_fisico tf on tf.evento_id = e.id
-         where e.tipo = 'entrenamiento' and not e.suspendido
+         where e.tipo = 'entrenamiento' and not e.suspendido and not e.solo_tests
            and e.fecha between $1 and $2
            and ($3::text is null or e.modalidad = $3)
          order by e.fecha`,
@@ -1715,6 +1718,7 @@ async function enrutar(metodo, p, b, req, url) {
       // hace falta recordar nada, sea golpe o lesión.
       const pendiente = (alias) => `
         ${alias}.condicion in ('golpeado', 'lesionado')
+        and not e.solo_tests
         and (${alias}.condicion = 'lesionado'
              or e.fecha >= current_date - $1::int)
         and not ${alias}.lesion_atendida
@@ -2121,11 +2125,14 @@ async function enrutar(metodo, p, b, req, url) {
         : null
       const hora = modalidad === 'rutina' ? b.hora || RUTINA.hora : b.hora || null
       const horaFin = modalidad === 'rutina' ? b.hora_fin || RUTINA.hora_fin : b.hora_fin || null
+      // "Solo para tests" es de los entrenamientos: un partido no se carga
+      // para registrar mediciones viejas
+      const soloTests = b.tipo === 'entrenamiento' && !!b.solo_tests
       const filas = await query(
-        `insert into eventos (tipo, fecha, hora, hora_fin, modalidad, rival, lugar, notas)
-         values ($1,$2,$3,$4,$5,$6,$7,$8) returning ${COLS_EVENTO}`,
+        `insert into eventos (tipo, fecha, hora, hora_fin, modalidad, rival, lugar, notas, solo_tests)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9) returning ${COLS_EVENTO}`,
         [b.tipo, b.fecha, hora, horaFin, modalidad, b.rival || null, b.lugar || null,
-         b.notas || null])
+         b.notas || null, soloTests])
       const evento = filas[0]
       // Un partido nace con sus bloques (lo habitual son 2, pueden ser más),
       // cada uno con su rival, lugar y hora de convocatoria. Se numeran en el
@@ -2189,6 +2196,16 @@ async function enrutar(metodo, p, b, req, url) {
       }
       if ('nota_suspension' in b && b.suspendido !== false) {
         asignar('nota_suspension', b.nota_suspension?.trim() || null)
+      }
+      // Entrenamiento cargado solo para registrar tests viejos: deja de contar
+      // para asistencia y estadísticas (ver eventoVigente). Solo entrenamientos.
+      if ('solo_tests' in b) {
+        const [ev] = await query('select tipo from eventos where id = $1', [p[1]])
+        if (!ev) throw { codigo: 404, error: 'no_existe' }
+        if (ev.tipo !== 'entrenamiento' && b.solo_tests) {
+          throw { codigo: 400, error: 'solo_entrenamientos' }
+        }
+        asignar('solo_tests', !!b.solo_tests)
       }
       if (!sets.length) throw { codigo: 400, error: 'faltan_datos' }
       vals.push(p[1])

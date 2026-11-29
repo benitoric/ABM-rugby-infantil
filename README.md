@@ -14,7 +14,11 @@ pantalla de inicio" del teléfono y queda como una app más).
    por defecto) y porcentajes por jugador. Cada entrenamiento se marca como
    **de rutina** (lunes y miércoles de 19:30 a 21:00) o **extra**, y se puede
    **suspender** indicando el motivo (clima, feriado u otro) y una nota libre;
-   lo suspendido no cuenta para los porcentajes. Al tomar asistencia se puede
+   lo suspendido no cuenta para los porcentajes. Un entrenamiento cargado
+   solo para registrar tests de antes de usar la app se marca, al crearlo o
+   desde Editar, como **📁 solo para cargar tests**: sus tests cuentan, pero su
+   asistencia no pesa en nada (porcentajes, faltas, gráficos, boletín ni
+   informe). Al tomar asistencia se puede
    marcar a un jugador como **golpeado** o
    **lesionado**: los dos quedan como recordatorio en Jugadores para hacerles
    el seguimiento (al lesionado hay que cargarle la lesión en la ficha; el

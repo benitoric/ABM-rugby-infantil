@@ -144,6 +144,15 @@ App de gestión de jugadores para el staff de la división M12 de rugby infantil
   Mismo criterio para el porcentaje del listado y la ficha, el boletín y el
   aviso de faltas seguidas. El denominador del gráfico por evento es otra cosa:
   ahí es el plantel entero del día (ver `stats/asistencia-eventos`).
+  Un entrenamiento marcado **"solo para cargar tests"** (`eventos.solo_tests`,
+  desde Editar; solo entrenamientos, 400 `solo_entrenamientos` en un partido)
+  existe para registrar tests de antes de que se usara la app: su asistencia
+  sirve para cargar las mediciones y **no cuenta para nada más**. Queda afuera
+  de `eventoVigente` (router) y de `EVENTO_VIGENTE` (boletín e informe), así
+  que no pesa en porcentajes, faltas seguidas, gráficos, plan técnico,
+  planilla del PF, recordatorio de golpes, boletín ni informe (tampoco en el
+  listado de eventos del informe ni en la carga de trabajo del staff). Los
+  tests no miran el evento, así que siguen contando en todos lados.
 - **Avisos push**: notificaciones web estándar (`web-push`), sin servicios de
   terceros. El service worker es `public/sw.js` (solo push, no cachea nada) y
   cada celular se da de alta desde Staff → "Avisos en este celular". Las claves

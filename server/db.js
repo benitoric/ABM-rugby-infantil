@@ -137,10 +137,13 @@ export async function migracionesAplicadas(pool) {
          and column_name = 'pedido_ayuda') as existe_pedido_ayuda,
        exists (select 1 from information_schema.columns
        where table_schema = 'public' and table_name = 'encuestas'
-         and column_name = 'avisar_a') as existe_avisar_a`)
+         and column_name = 'avisar_a') as existe_avisar_a,
+       exists (select 1 from information_schema.columns
+       where table_schema = 'public' and table_name = 'eventos'
+         and column_name = 'solo_tests') as existe_solo_tests`)
   if (!col.existe || !col.existe_alta || !col.existe_dni_devuelto || col.sobra_ficha_medica
       || !col.existe_contacto || !col.existe_encuentros || !col.existe_semaforo_auto
-      || !col.existe_pedido_ayuda || !col.existe_avisar_a) return false
+      || !col.existe_pedido_ayuda || !col.existe_avisar_a || !col.existe_solo_tests) return false
   const { rows: [t] } = await pool.query(
     `select to_regclass('public.evento_plantel') is not null
         and to_regclass('public.plan_tecnico') is not null
@@ -704,6 +707,11 @@ export async function migrar(pool) {
   creado_en timestamptz not null default now(),
   primary key (periodo, jugador_id)
 )`)
+  // Entrenamiento cargado solo para registrar tests de antes de que se usara
+  // la app: no cuenta para asistencia ni estadísticas (ver eventoVigente).
+  // Testigo en migracionesAplicadas.
+  await pool.query(
+    'alter table eventos add column if not exists solo_tests boolean not null default false')
 }
 
 
