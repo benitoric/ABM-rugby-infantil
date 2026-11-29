@@ -21,6 +21,7 @@
 // qué practicar. Ni la nota, ni el área, ni la fecha de esa evaluación salen
 // de acá.
 import { query } from './db.js'
+import { EMAIL_DUENIO, ROLES_COMPLETOS } from './permisos.js'
 import { sqlLesionadoEnFecha, sqlEnPlantel } from './asistencia-sql.js'
 import { AREAS_EVAL, bandaEtaria, valoresConsolidados } from '../src/evaluacion.js'
 import { CLAVES_TEST, TESTS_POR_VALUE } from '../src/tests.js'
@@ -202,9 +203,104 @@ async function sumarMensajes(datos, periodo) {
      where m.periodo = $1`,
     [periodo])
   const porJugador = Object.fromEntries(filas.map(({ jugador_id, ...m }) => [jugador_id, m]))
+  // A quién le toca escribirlo, si se repartió (ver repartirMensajes)
+  const reparto = await query(
+    `select r.jugador_id, r.staff_email as email,
+            coalesce(nullif(trim(concat_ws(' ', s.nombre, s.apellido)), ''), r.staff_email) as nombre
+     from boletin_reparto r
+     left join staff s on s.email = r.staff_email
+     where r.periodo = $1`,
+    [periodo])
+  const encargados = Object.fromEntries(reparto.map(({ jugador_id, ...e }) => [jugador_id, e]))
   return {
     ...datos,
-    jugadores: datos.jugadores.map((b) => ({ ...b, mensaje: porJugador[b.jugador.id] || null })),
+    jugadores: datos.jugadores.map((b) => ({
+      ...b, mensaje: porJugador[b.jugador.id] || null, encargado: encargados[b.jugador.id] || null,
+    })),
+  }
+}
+
+// ------------------------------------------- reparto de los mensajes ------
+// Quién del staff escribe el mensaje de cada chico en el boletín de un
+// período. Lo hacen la cabeza de división y el dueño (el router lo controla)
+// eligiendo quiénes participan. Es una guía: escribir sigue abierto a todo el
+// staff, y el mensaje de un chico cuenta como hecho lo escriba quien lo
+// escriba.
+
+// Los que pueden recibir mensajes para escribir: el staff activo que ve todo
+export async function candidatosReparto() {
+  return query(
+    `select email, nombre, apellido, rol from staff
+     where activo and (email = $1 or rol = any($2))
+     order by nombre nulls last, apellido, email`,
+    [EMAIL_DUENIO, ROLES_COMPLETOS])
+}
+
+// Reparte parejo y al azar los chicos del boletín del período entre los
+// elegidos: a cada uno le tocan los mismos, uno más o uno menos. Con
+// `soloSinMensaje` (lo habitual) quedan afuera los que ya tienen el suyo, y
+// volver a repartir reasigna solo a los que se reparten esta vez.
+export async function repartirMensajes({ periodo, emails, soloSinMensaje = true, yo }) {
+  const anual = anioValido(periodo)
+  if (!anual && !mesValido(periodo)) throw { codigo: 400, error: 'periodo_invalido' }
+  const validos = new Set((await candidatosReparto()).map((c) => c.email))
+  const elegidos = [...new Set((emails || []).map((e) => String(e).trim().toLowerCase()))]
+  if (!elegidos.length) throw { codigo: 400, error: 'sin_staff' }
+  if (elegidos.some((e) => !validos.has(e))) throw { codigo: 400, error: 'staff_invalido' }
+
+  const datos = await boletines(anual ? { anio: periodo } : { mes: periodo })
+  const ids = datos.jugadores.filter((b) => !soloSinMensaje || !b.mensaje).map((b) => b.jugador.id)
+  if (!ids.length) return { asignados: 0, por_staff: {} }
+  // Mezcla de Fisher-Yates, y se arranca en uno al azar para que no sea
+  // siempre el mismo el que recibe uno menos
+  for (let i = ids.length - 1; i > 0; i--) {
+    const k = Math.floor(Math.random() * (i + 1));
+    [ids[i], ids[k]] = [ids[k], ids[i]]
+  }
+  const inicio = Math.floor(Math.random() * elegidos.length)
+  const filas = ids.map((id, i) => ({ id, email: elegidos[(inicio + i) % elegidos.length] }))
+
+  await query('delete from boletin_reparto where periodo = $1 and jugador_id = any($2::uuid[])', [periodo, ids])
+  await query(
+    `insert into boletin_reparto (periodo, jugador_id, staff_email, asignado_por)
+     select $1, x.jugador_id, x.staff_email, $2
+     from jsonb_to_recordset($3::jsonb) as x(jugador_id uuid, staff_email text)`,
+    [periodo, yo, JSON.stringify(filas.map((f) => ({ jugador_id: f.id, staff_email: f.email })))])
+
+  const porStaff = {}
+  for (const f of filas) porStaff[f.email] = (porStaff[f.email] || 0) + 1
+  await avisarReparto({ periodo, porStaff, yo })
+  return { asignados: filas.length, por_staff: porStaff }
+}
+
+export async function cancelarReparto(periodo) {
+  if (!anioValido(periodo) && !mesValido(periodo)) throw { codigo: 400, error: 'periodo_invalido' }
+  const borrados = await query('delete from boletin_reparto where periodo = $1 returning jugador_id', [periodo])
+  return { borrados: borrados.length }
+}
+
+// Un aviso al celular de cada uno con cuántos le tocaron (menos a quien
+// repartió, que ya lo sabe). Si el push falla, el reparto queda igual.
+const NOMBRES_MES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
+  'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
+async function avisarReparto({ periodo, porStaff, yo }) {
+  try {
+    const { enviar, suscripcionesDe } = await import('./push.js')
+    const deQue = anioValido(periodo)
+      ? `del boletín anual ${periodo}`
+      : `de los boletines de ${NOMBRES_MES[Number(periodo.slice(5)) - 1]}`
+    for (const [email, n] of Object.entries(porStaff)) {
+      if (email === yo) continue
+      await enviar(await suscripcionesDe(email), {
+        titulo: `✍ Mensajes ${deQue}`,
+        cuerpo: n === 1 ? 'Te tocó un chico para escribirle unas palabras.'
+          : `Te tocaron ${n} chicos para escribirles unas palabras.`,
+        url: `./#/jugadores/boletines/${periodo}`,
+        tag: `reparto-${periodo}`,
+      })
+    }
+  } catch (e) {
+    console.error('No se pudo avisar el reparto de mensajes', e)
   }
 }
 

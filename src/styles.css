@@ -1328,6 +1328,12 @@ details.tarjeta summary {
 .boletin-test.anual { grid-template-columns: 1fr auto; }
 .boletin-test.anual .detalle { grid-column: 1 / -1; color: var(--texto-suave); font-size: 0.7rem; }
 
+/* Reparto de los mensajes del boletín: el avance de cada uno */
+.reparto-avance { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.reparto-quien { font-size: 0.75rem; padding: 3px 9px; border-radius: 999px; background: #eef1f6; color: var(--texto); }
+.reparto-quien.yo { outline: 2px solid var(--dorado); }
+.reparto-quien.listo { background: #e3f4ea; color: var(--ok); }
+
 /* Mensaje del staff en el boletín anual */
 .boletin-mensaje {
   background: #fff6cc;

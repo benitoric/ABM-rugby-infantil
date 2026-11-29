@@ -29,9 +29,13 @@ export default function Boletin({ jugadorId = null, periodo, verDe = null, yo, o
   const [compartiendo, setCompartiendo] = useState('')
   // Hay un mensaje del staff escrito y sin guardar: el PDF saldría sin él
   const [mensajeSinGuardar, setMensajeSinGuardar] = useState(false)
+  // Filtro del listado: solo los chicos que me tocan y todavía no tienen mensaje
+  const [soloMios, setSoloMios] = useState(false)
 
-  async function cargar() {
-    setCargando(true)
+  // `silencioso` refresca sin el cartel de "Armando…", que desmontaría la
+  // pantalla (lo usa el reparto, para que no se pierda su aviso)
+  async function cargar({ silencioso = false } = {}) {
+    if (!silencioso) setCargando(true)
     setError('')
     try {
       const clave = anual ? `anio=${periodo}` : `mes=${periodo}`
@@ -140,7 +144,18 @@ export default function Boletin({ jugadorId = null, periodo, verDe = null, yo, o
             </button>
           </div>
 
-          {datos.jugadores.map((b) => (
+          <RepartoMensajes
+            jugadores={datos.jugadores}
+            periodo={periodo}
+            yo={yo}
+            soloMios={soloMios}
+            onSoloMios={setSoloMios}
+            onRepartido={() => cargar({ silencioso: true })}
+          />
+
+          {datos.jugadores
+            .filter((b) => !soloMios || (b.encargado?.email === yo?.email && !b.mensaje))
+            .map((b) => (
             <button key={b.jugador.id} className="jugador-item" onClick={() => onVer(b.jugador.id)}>
               <div className="avatar">{b.jugador.nombre[0]}{b.jugador.apellido[0]}</div>
               <div className="crece">
@@ -149,7 +164,10 @@ export default function Boletin({ jugadorId = null, periodo, verDe = null, yo, o
                   {b.asistencia.total == null ? 'sin eventos' : `${b.asistencia.total}% de asistencia`}
                   {b.puesto_ranking ? ` · ${b.puesto_ranking}.º de ${b.de_cuantos}` : ''}
                   {b.distinciones.length ? ` · ${b.distinciones.length} ${b.distinciones.length === 1 ? 'distinción' : 'distinciones'}` : ''}
-                  {b.mensaje ? ' · ✍ con mensaje' : ' · sin mensaje'}
+                  {b.mensaje ? ' · ✍ con mensaje'
+                    : b.encargado?.email === yo?.email ? ' · sin mensaje · te toca a vos'
+                      : b.encargado ? ` · sin mensaje · le toca a ${primerNombre(b.encargado.nombre)}`
+                        : ' · sin mensaje'}
                 </div>
               </div>
               <span className="mini">→</span>
@@ -171,6 +189,7 @@ export default function Boletin({ jugadorId = null, periodo, verDe = null, yo, o
           <EditorMensaje
             key={`${periodo}-${elegido.jugador.id}`}
             b={elegido}
+            yo={yo}
             periodo={periodo}
             onCambio={setMensajeSinGuardar}
             onGuardado={(m) => mensajeGuardado(elegido.jugador.id, m)}
@@ -517,6 +536,169 @@ function HojaAnual({ b, datos }) {
   )
 }
 
+const primerNombre = (nombre) => String(nombre || '').split(/[ @]/)[0]
+
+// El reparto de los mensajes del período: cómo va cada uno (a la vista de
+// todo el staff) y, para la cabeza de división y el dueño, el botón para
+// repartir eligiendo quiénes participan. Es una guía: escribir sigue abierto
+// a todos, y un chico con mensaje cuenta como hecho lo haya escrito quien sea.
+function RepartoMensajes({ jugadores, periodo, yo, soloMios, onSoloMios, onRepartido }) {
+  const [abierto, setAbierto] = useState(false)
+  const [candidatos, setCandidatos] = useState(null)
+  const [elegidos, setElegidos] = useState(new Set())
+  const [soloSinMensaje, setSoloSinMensaje] = useState(true)
+  const [trabajando, setTrabajando] = useState(false)
+  const [aviso, setAviso] = useState('')
+  const [error, setError] = useState('')
+
+  // Avance de cada uno: los que le tocan y cuántos ya tienen mensaje
+  const porStaff = new Map()
+  for (const b of jugadores) {
+    if (!b.encargado) continue
+    const s = porStaff.get(b.encargado.email) || { ...b.encargado, total: 0, hechos: 0 }
+    s.total++
+    if (b.mensaje) s.hechos++
+    porStaff.set(b.encargado.email, s)
+  }
+  const avance = [...porStaff.values()].sort((a, b) => a.nombre.localeCompare(b.nombre))
+  const mio = porStaff.get(yo?.email)
+  const aRepartir = jugadores.filter((b) => !soloSinMensaje || !b.mensaje).length
+
+  async function abrir() {
+    setAbierto(true)
+    setAviso('')
+    setError('')
+    if (candidatos) return
+    try {
+      const lista = await api('boletin/reparto')
+      setCandidatos(lista)
+      setElegidos(new Set(lista.map((c) => c.email)))
+    } catch {
+      setError('No se pudo traer la lista del staff.')
+    }
+  }
+  function alternar(email) {
+    setElegidos((actual) => {
+      const nuevo = new Set(actual)
+      if (nuevo.has(email)) nuevo.delete(email)
+      else nuevo.add(email)
+      return nuevo
+    })
+  }
+  async function repartir() {
+    setTrabajando(true)
+    setError('')
+    try {
+      const r = await api('boletin/reparto', {
+        method: 'POST',
+        body: { periodo, staff: [...elegidos], solo_sin_mensaje: soloSinMensaje },
+      })
+      setAbierto(false)
+      setAviso(r.asignados
+        ? `Listo: ${r.asignados} ${r.asignados === 1 ? 'chico repartido' : 'chicos repartidos'} entre ${Object.keys(r.por_staff).length}. A cada uno le llega un aviso al celular.`
+        : 'No había chicos para repartir.')
+      await onRepartido()
+    } catch {
+      setError('No se pudo repartir. Probá de nuevo.')
+    }
+    setTrabajando(false)
+  }
+  async function cancelar() {
+    if (!confirm('¿Cancelar el reparto de este período? Los mensajes ya escritos quedan.')) return
+    setTrabajando(true)
+    try {
+      await api(`boletin/reparto?periodo=${periodo}`, { method: 'DELETE' })
+      setAviso('Reparto cancelado.')
+      onSoloMios(false)
+      await onRepartido()
+    } catch {
+      setError('No se pudo cancelar el reparto.')
+    }
+    setTrabajando(false)
+  }
+
+  if (!avance.length && !yo?.admin) return null
+  const nombre = (c) => [c.nombre, c.apellido].filter(Boolean).join(' ') || c.email
+  const cada = elegidos.size ? Math.floor(aRepartir / elegidos.size) : 0
+  const resto = elegidos.size ? aRepartir % elegidos.size : 0
+
+  return (
+    <div className="tarjeta">
+      <div className="fila entre">
+        <h3>✍ Mensajes del staff</h3>
+        {yo?.admin && !abierto && (
+          <button className="btn sec chico" disabled={trabajando} onClick={abrir}>
+            {avance.length ? 'Volver a repartir' : 'Repartir los mensajes'}
+          </button>
+        )}
+      </div>
+
+      {avance.length > 0 && (
+        <>
+          <div className="reparto-avance">
+            {avance.map((s) => (
+              <span key={s.email} className={`reparto-quien ${s.email === yo?.email ? 'yo' : ''} ${s.hechos === s.total ? 'listo' : ''}`}>
+                {primerNombre(s.nombre)} <b>{s.hechos}/{s.total}</b>
+              </span>
+            ))}
+          </div>
+          {mio && (
+            <label className="mini fila" style={{ gap: 6, marginTop: 8 }}>
+              <input type="checkbox" checked={soloMios} onChange={(e) => onSoloMios(e.target.checked)} />
+              {mio.hechos === mio.total
+                ? `Ya escribiste los ${mio.total} que te tocaron. ¡Gracias!`
+                : `Te tocan ${mio.total} · te faltan ${mio.total - mio.hechos}. Ver solo los míos que faltan`}
+            </label>
+          )}
+        </>
+      )}
+      {!avance.length && !abierto && (
+        <p className="mini" style={{ marginTop: 4 }}>
+          Repartí entre el staff quién le escribe unas palabras a cada chico.
+        </p>
+      )}
+
+      {abierto && (
+        <div style={{ marginTop: 8 }}>
+          <p className="mini">Elegí quiénes participan. A cada uno le tocan los mismos chicos, al azar.</p>
+          {!candidatos && !error && <div className="mini">Cargando el staff…</div>}
+          {candidatos?.map((c) => (
+            <label key={c.email} className="fila" style={{ gap: 8, padding: '4px 0' }}>
+              <input type="checkbox" checked={elegidos.has(c.email)} onChange={() => alternar(c.email)} />
+              <span className="crece">{nombre(c)}</span>
+              <span className="mini">{c.rol || ''}</span>
+            </label>
+          ))}
+          <label className="mini fila" style={{ gap: 6, marginTop: 6 }}>
+            <input type="checkbox" checked={soloSinMensaje} onChange={(e) => setSoloSinMensaje(e.target.checked)} />
+            Solo los chicos que todavía no tienen mensaje
+          </label>
+          <p className="mini" style={{ marginTop: 6 }}>
+            {!elegidos.size ? 'Elegí al menos a uno.'
+              : !aRepartir ? 'No queda ningún chico para repartir.'
+                : `Se reparten ${aRepartir} ${aRepartir === 1 ? 'chico' : 'chicos'} entre ${elegidos.size}: ` +
+                  (resto ? `${cada} o ${cada + 1} cada uno.` : `${cada} cada uno.`)}
+            {avance.length > 0 && ' Los que ya estaban repartidos y entran ahora cambian de encargado.'}
+          </p>
+          <div className="fila" style={{ gap: 8, marginTop: 8 }}>
+            <button className="btn chico" disabled={trabajando || !elegidos.size || !aRepartir} onClick={repartir}>
+              {trabajando ? 'Repartiendo…' : 'Repartir'}
+            </button>
+            <button className="btn sec chico" disabled={trabajando} onClick={() => setAbierto(false)}>Cerrar</button>
+            {avance.length > 0 && (
+              <button className="btn sec chico" disabled={trabajando} onClick={cancelar} style={{ marginLeft: 'auto' }}>
+                Cancelar el reparto
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      {aviso && <div className="mini" style={{ marginTop: 8, fontWeight: 600 }}>{aviso}</div>}
+      {error && <div className="error">{error}</div>}
+    </div>
+  )
+}
+
 // El mensaje del staff tal como sale en la hoja (mensual y anual)
 function MensajeDelStaff({ b }) {
   if (!b.mensaje?.texto) return null
@@ -534,7 +716,7 @@ function MensajeDelStaff({ b }) {
 // Donde el staff escribe el mensaje para el chico, en el boletín del mes o en
 // el anual. Lo ve y lo escribe cualquiera del staff completo; queda quién lo
 // editó por última vez.
-function EditorMensaje({ b, periodo, onCambio, onGuardado }) {
+function EditorMensaje({ b, yo, periodo, onCambio, onGuardado }) {
   const guardado = b.mensaje?.texto || ''
   const [texto, setTexto] = useState(guardado)
   const [guardando, setGuardando] = useState(false)
@@ -566,6 +748,9 @@ function EditorMensaje({ b, periodo, onCambio, onGuardado }) {
           ? 'Unas palabras de cierre de la temporada: sale en su boletín anual'
           : `Unas palabras para él: sale en su boletín de ${tituloDelMes(periodo).toLowerCase()}`},
         firmado por "{FIRMA_MENSAJE}". Lo lee el propio chico.
+        {b.encargado && !b.mensaje && (
+          <b>{b.encargado.email === yo?.email ? ' Te toca a vos.' : ` Le toca a ${b.encargado.nombre}.`}</b>
+        )}
       </p>
       <textarea
         value={texto}

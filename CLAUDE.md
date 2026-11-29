@@ -241,6 +241,22 @@ App de gestión de jugadores para el staff de la división M12 de rugby infantil
   que tampoco entraron) y la primera lo avisa. En el mensual, el "Día por
   día" va compacto (sin el renglón de apuntes) solo cuando así entra el
   mensaje o cuando sola ya pisaba el pie.
+  **Reparto de los mensajes** (`boletin_reparto`, una fila por período y
+  chico con el `staff_email` encargado): en el listado de Boletines, la
+  cabeza de división y el dueño reparten quién le escribe a cada chico
+  eligiendo quiénes del staff participan (`GET boletin/reparto` da los
+  candidatos —staff activo de alcance completo—, `POST boletin/reparto`
+  `{ periodo, staff, solo_sin_mensaje }` reparte, `DELETE
+  boletin/reparto?periodo=` lo cancela; 403 `solo_cabeza` al resto).
+  `repartirMensajes` mezcla al azar y reparte parejo (uno más o uno menos);
+  con `solo_sin_mensaje` (lo habitual) deja afuera a los que ya tienen el
+  suyo, y volver a repartir reasigna solo a los que entran esta vez. A cada
+  encargado le llega un push con cuántos le tocaron (menos a quien reparte).
+  Es una guía: escribir sigue abierto a todo el staff, y un chico con mensaje
+  cuenta como hecho lo haya escrito quien sea. `sumarMensajes` agrega
+  `encargado` a cada chico al leer (no está en el JSON guardado). La pantalla
+  muestra el avance de cada uno, a quién le toca cada chico y el filtro "Ver
+  solo los míos que faltan".
   Los "objetivos del mes" (`src/objetivos.js`) son la única parte que mira la
   última evaluación: se eligen las dos variables más bajas —sin el área social,
   que no se imprime— y al boletín llega solo la frase de qué practicar, nunca

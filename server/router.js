@@ -1004,6 +1004,23 @@ async function enrutar(metodo, p, b, req, url) {
   }
 
   // ---------- boletín mensual y anual ----------
+  // `boletin/reparto`: repartir entre el staff quién escribe el mensaje de
+  // cada chico (GET los candidatos, POST { periodo, staff, solo_sin_mensaje }
+  // reparte, DELETE ?periodo= lo cancela). Solo la cabeza de división y el
+  // dueño; como todo `boletin`, cerrado a los managers.
+  if (p[0] === 'boletin' && p[1] === 'reparto') {
+    if (!puedeAdministrar(yo)) throw { codigo: 403, error: 'solo_cabeza' }
+    const { candidatosReparto, repartirMensajes, cancelarReparto } = await import('./boletin.js')
+    if (metodo === 'GET') return candidatosReparto()
+    if (metodo === 'POST') {
+      return repartirMensajes({
+        periodo: String(b?.periodo || ''), emails: b?.staff, soloSinMensaje: b?.solo_sin_mensaje !== false, yo: yo.email,
+      })
+    }
+    if (metodo === 'DELETE') return cancelarReparto(String(url.searchParams.get('periodo') || ''))
+    throw { codigo: 404, error: 'no_existe' }
+  }
+
   // `PUT boletin/:jugadorId/mensaje` con { periodo, texto }: el mensaje del
   // staff para ese chico en su boletín del mes ('2026-09') o anual ('2026');
   // texto vacío lo borra. `anio` en vez de `periodo` es la forma de cuando

@@ -668,10 +668,19 @@ export async function sembrarDemo(query, { hoy = hoyTucuman(), invitados = [] } 
     (n) => `${n}, este año aprendiste a volver de una lesión con paciencia y ganas. Eso también te hace mejor jugador.`,
   ]
   const conMensaje = jugadores.filter((j) => j.estado !== 'inactivo')
+  // El mes cerrado está repartido entre cuatro entrenadores y va a medio
+  // hacer: cada mensaje lo escribió a quien le tocaba. El anual queda sin
+  // repartir, para que se vea el botón.
+  const encargadoDe = (k) => entrenadores[k % 4]
+  await insertar(query, 'boletin_reparto', conMensaje.map((j, k) => ({
+    periodo: mesCerrado, jugador_id: j.id, staff_email: encargadoDe(k), asignado_por: cabeza,
+    creado_en: momento(sumarDias(hoy, -3), '19:00'),
+  })))
   await insertar(query, 'boletin_mensajes', [
-    ...conMensaje.filter((_, k) => k % 2 === 0).map((j, k) => ({
+    // Cada uno tiene escritos unos dos de cada tres de los suyos
+    ...conMensaje.map((j, k) => ({ j, k })).filter(({ k }) => Math.floor(k / 4) % 3 !== 2).map(({ j, k }) => ({
       jugador_id: j.id, periodo: mesCerrado, texto: MENSAJES_MES[k % MENSAJES_MES.length](j.nombre),
-      autor_email: entrenadores[k % 4], actualizado_en: momento(sumarDias(hoy, -1), '21:00'),
+      autor_email: encargadoDe(k), actualizado_en: momento(sumarDias(hoy, -1), '21:00'),
     })),
     ...conMensaje.filter((_, k) => k % 5 === 1).map((j, k) => ({
       jugador_id: j.id, periodo: String(anio), texto: MENSAJES_ANIO[k % MENSAJES_ANIO.length](j.nombre),
