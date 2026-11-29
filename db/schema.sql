@@ -481,6 +481,19 @@ create table if not exists boletines_guardados (
   generado_en timestamptz not null default now()
 );
 
+-- Mensaje del staff para cada chico en su boletín anual: unas palabras de
+-- cierre de la temporada. Va aparte del guardado (se suma al leerlo), así
+-- escribirlo no obliga a rearmar nada. Hasta 500 caracteres, para que entre
+-- en la carilla.
+create table if not exists boletin_mensajes (
+  jugador_id uuid not null references jugadores(id) on delete cascade,
+  anio text not null check (anio ~ '^[0-9]{4}$'),
+  texto text not null check (length(texto) between 1 and 500),
+  autor_email text,
+  actualizado_en timestamptz not null default now(),
+  primary key (jugador_id, anio)
+);
+
 -- ---------- encuesta anónima a los jugadores ----------
 -- Los chicos la contestan desde el celular (el suyo o el del tutor) con un
 -- link personal de un solo uso, sin login. Cada encuesta guarda sus propias

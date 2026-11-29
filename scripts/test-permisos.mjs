@@ -151,6 +151,8 @@ async function main() {
     ['GET', 'stats/plan-tecnico'],
     ['GET', 'boletin'],
     ['GET', `boletin/${jugador.id}`],
+    ['GET', 'boletin?anio=2026'],
+    ['PUT', `boletin/${jugador.id}/mensaje`, { anio: '2026', texto: 'Hola' }],
     ['GET', 'informe?desde=2026-01-01&hasta=2026-03-31'],
     ['GET', 'encuestas'],
     ['GET', 'encuestas/00000000-0000-0000-0000-000000000000/inactivos'],

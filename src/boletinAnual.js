@@ -15,9 +15,14 @@ import {
 import { conUnidad, diferencia, progreso } from './tests.js'
 
 const {
-  AZUL, AMBAR, AMBAR_FONDO, AMBAR_TEXTO, BLANCO, DORADO, GRIS,
-  LINEA_SUAVE, BORDE, TINTA, VERDE,
+  AZUL, AMBAR, AMBAR_FONDO, AMBAR_TEXTO, BLANCO, DORADO, DORADO_FONDO,
+  GRIS, LINEA_SUAVE, BORDE, TINTA, VERDE,
 } = COLORES
+
+// El mensaje del staff para cada chico: hasta este largo entra siempre en la
+// carilla (lo valida también el servidor)
+export const LARGO_MENSAJE = 500
+export const FIRMA_MENSAJE = 'El staff de la M12'
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
   'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
@@ -248,19 +253,55 @@ function hojaAnual(doc, b, { datos, generadoPor }) {
     y += 14
   }
 
-  // --- para sumar la temporada que viene ---
-  if (b.objetivos?.length && y < doc.alto - 134) {
-    y = titulo(doc, `Para sumar en ${Number(anio) + 1}`, M, y, ancho)
-    for (const o of b.objetivos) {
-      doc.rect(M + 1, y + 1, 4, 4, DORADO)
-      const lineas = partirTexto(o.texto, ancho - 14, 9)
-      lineas.forEach((l, i) => doc.texto(l, M + 12, y + i * 11, { tam: 9, color: TINTA }))
-      y += lineas.length * 11 + 5
+  const pie = doc.alto - 74
+  const libre = pie - 12 - y
+
+  // --- unas palabras del staff y los objetivos ---
+  // El mensaje es lo único escrito a mano para él, así que tiene prioridad:
+  // primero se le achica la letra (hasta 8,5) para que entren los dos, y si
+  // ni así entran, los objetivos ceden su lugar y el mensaje usa el espacio.
+  const objetivos = (b.objetivos || []).map((o) => partirTexto(o.texto, ancho - 14, 9))
+  const altoObjetivos = objetivos.length
+    ? 19 + objetivos.reduce((t, l) => t + l.length * 11 + 5, 0) : 0
+  const texto = b.mensaje?.texto
+  const anchoMensaje = ancho - 28
+  const altoCaja = (t) => partirTexto(texto, anchoMensaje, t).length * (t + 3) + 25
+  const altoMensaje = (t) => 19 + altoCaja(t) + 10
+  let tam = null
+  let conObjetivos = altoObjetivos > 0 && altoObjetivos <= libre
+  if (texto) {
+    tam = [10, 9.5, 9, 8.5].find((t) => altoMensaje(t) + altoObjetivos <= libre)
+    if (tam == null) {
+      conObjetivos = false
+      tam = [10, 9.5, 9, 8.5, 8, 7.5].find((t) => altoMensaje(t) <= libre) || 7.5
     }
   }
 
+  if (texto) {
+    const lineas = partirTexto(texto, anchoMensaje, tam)
+    y = titulo(doc, 'Unas palabras del staff', M, y, ancho)
+    const alto = altoCaja(tam)
+    doc.rect(M, y, ancho, alto, DORADO_FONDO)
+    doc.rect(M, y, 3, alto, DORADO)
+    marco(doc, M, y, ancho, alto)
+    lineas.forEach((l, i) => doc.texto(l, M + 14, y + 8 + i * (tam + 3), { tam, color: TINTA }))
+    doc.texto(`— ${FIRMA_MENSAJE}`, M + ancho - 12, y + alto - 14, {
+      tam: 8, negrita: true, color: COLORES.DORADO_TEXTO, alinear: 'der',
+    })
+    y += alto + 10
+  }
+
+  // --- para sumar la temporada que viene ---
+  if (conObjetivos) {
+    y = titulo(doc, `Para sumar en ${Number(anio) + 1}`, M, y, ancho)
+    objetivos.forEach((lineas) => {
+      doc.rect(M + 1, y + 1, 4, 4, DORADO)
+      lineas.forEach((l, i) => doc.texto(l, M + 12, y + i * 11, { tam: 9, color: TINTA }))
+      y += lineas.length * 11 + 5
+    })
+  }
+
   // --- pie ---
-  const pie = doc.alto - 74
   doc.rect(M, pie, ancho, 1.6, AZUL)
   partirTexto(mensajeDelAnio(b, division, anio), ancho, 9.5).forEach((l, i) => {
     doc.texto(l, M, pie + 10 + i * 12, { tam: 9.5, color: TINTA })

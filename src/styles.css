@@ -1328,6 +1328,17 @@ details.tarjeta summary {
 .boletin-test.anual { grid-template-columns: 1fr auto; }
 .boletin-test.anual .detalle { grid-column: 1 / -1; color: var(--texto-suave); font-size: 0.7rem; }
 
+/* Mensaje del staff en el boletín anual */
+.boletin-mensaje {
+  background: #fff6cc;
+  border-left: 3px solid var(--dorado);
+  padding: 10px 12px;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+.boletin-mensaje .firma { text-align: right; font-size: 0.75rem; font-weight: 700; color: #7a6a25; margin-top: 6px; white-space: normal; }
+
 /* Objetivos del mes que viene: invitación, no señalamiento */
 .boletin-objetivos { list-style: none; display: flex; flex-direction: column; gap: 6px; }
 .boletin-objetivos li {

@@ -8,9 +8,10 @@ import {
   ultimosMeses, valorDelTest,
 } from '../boletin.js'
 import {
-  aniosDisponibles, esAnio, evolucionDelTestAnual, filasDeJuegoAnual, filasDelAnio,
-  filasDePuntualidadAnual, generarBoletinAnualPDF, mensajeDelAnio, nombreArchivoBoletinAnual,
-  textoEnCurso, textoLesionAnual, tituloDelAnio, valorMedicion,
+  FIRMA_MENSAJE, LARGO_MENSAJE, aniosDisponibles, esAnio, evolucionDelTestAnual,
+  filasDeJuegoAnual, filasDelAnio, filasDePuntualidadAnual, generarBoletinAnualPDF,
+  mensajeDelAnio, nombreArchivoBoletinAnual, textoEnCurso, textoLesionAnual, tituloDelAnio,
+  valorMedicion,
 } from '../boletinAnual.js'
 
 // Boletín de desempeño, escrito para el propio jugador. Asistencia, rugby
@@ -26,6 +27,8 @@ export default function Boletin({ jugadorId = null, periodo, verDe = null, yo, o
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState('')
   const [compartiendo, setCompartiendo] = useState('')
+  // Hay un mensaje del staff escrito y sin guardar: el PDF saldría sin él
+  const [mensajeSinGuardar, setMensajeSinGuardar] = useState(false)
 
   async function cargar() {
     setCargando(true)
@@ -39,6 +42,15 @@ export default function Boletin({ jugadorId = null, periodo, verDe = null, yo, o
     setCargando(false)
   }
   useEffect(() => { setDatos(null); cargar() }, [periodo, jugadorId])
+  useEffect(() => { setMensajeSinGuardar(false) }, [periodo, verDe])
+
+  // El mensaje guardado se suma a los datos en memoria, así el PDF ya lo lleva
+  function mensajeGuardado(jugadorIdDelMensaje, mensaje) {
+    setDatos((d) => ({
+      ...d,
+      jugadores: d.jugadores.map((x) => (x.jugador.id === jugadorIdDelMensaje ? { ...x, mensaje } : x)),
+    }))
+  }
 
   async function compartir(b = null) {
     const lista = b ? [b] : datos.jugadores
@@ -116,6 +128,7 @@ export default function Boletin({ jugadorId = null, periodo, verDe = null, yo, o
               {' '}{datos.jugadores.length} jugadores.
               {!anual && !datos.division.hay_ranking && ' Mes con pocos eventos: sale sin ranking ni distinciones.'}
               {anual && textoEnCurso(datos) && ` ${textoEnCurso(datos)}`}
+              {anual && ` Con mensaje del staff: ${datos.jugadores.filter((b) => b.mensaje).length} de ${datos.jugadores.length}.`}
             </p>
             <button
               className="btn"
@@ -136,6 +149,7 @@ export default function Boletin({ jugadorId = null, periodo, verDe = null, yo, o
                   {b.asistencia.total == null ? 'sin eventos' : `${b.asistencia.total}% de asistencia`}
                   {b.puesto_ranking ? ` · ${b.puesto_ranking}.º de ${b.de_cuantos}` : ''}
                   {b.distinciones.length ? ` · ${b.distinciones.length} ${b.distinciones.length === 1 ? 'distinción' : 'distinciones'}` : ''}
+                  {anual && (b.mensaje ? ' · ✍ con mensaje' : ' · sin mensaje')}
                 </div>
               </div>
               <span className="mini">→</span>
@@ -154,13 +168,23 @@ export default function Boletin({ jugadorId = null, periodo, verDe = null, yo, o
           {datos.tipo === 'anual'
             ? <HojaAnual b={elegido} datos={datos} />
             : <Hoja b={elegido} mes={datos.mes} division={datos.division} />}
+          {datos.tipo === 'anual' && (
+            <EditorMensaje
+              key={`${datos.anio}-${elegido.jugador.id}`}
+              b={elegido}
+              anio={datos.anio}
+              onCambio={setMensajeSinGuardar}
+              onGuardado={(m) => mensajeGuardado(elegido.jugador.id, m)}
+            />
+          )}
           <button
             className="btn"
             style={{ width: '100%' }}
-            disabled={compartiendo === elegido.jugador.id}
+            disabled={compartiendo === elegido.jugador.id || mensajeSinGuardar}
             onClick={() => compartir(elegido)}
           >
-            {compartiendo === elegido.jugador.id ? 'Armando el PDF…' : '📤 Compartir el PDF'}
+            {compartiendo === elegido.jugador.id ? 'Armando el PDF…'
+              : mensajeSinGuardar ? 'Guardá el mensaje para compartir el PDF' : '📤 Compartir el PDF'}
           </button>
         </>
       )}
@@ -477,6 +501,16 @@ function HojaAnual({ b, datos }) {
         </>
       )}
 
+      {b.mensaje?.texto && (
+        <>
+          <h4 className="boletin-titulo">Unas palabras del staff</h4>
+          <div className="boletin-mensaje">
+            {b.mensaje.texto}
+            <div className="firma">— {FIRMA_MENSAJE}</div>
+          </div>
+        </>
+      )}
+
       {b.objetivos?.length > 0 && (
         <>
           <h4 className="boletin-titulo">Para sumar en {Number(anio) + 1}</h4>
@@ -487,6 +521,62 @@ function HojaAnual({ b, datos }) {
       )}
 
       <div className="boletin-pie">{mensajeDelAnio(b, division, anio)}</div>
+    </div>
+  )
+}
+
+// Donde el staff escribe el mensaje de cierre para el chico. Lo ve y lo
+// escribe cualquiera del staff completo; queda quién lo editó por última vez.
+function EditorMensaje({ b, anio, onCambio, onGuardado }) {
+  const guardado = b.mensaje?.texto || ''
+  const [texto, setTexto] = useState(guardado)
+  const [guardando, setGuardando] = useState(false)
+  const [error, setError] = useState('')
+  const cambiado = texto.trim() !== guardado
+  useEffect(() => { onCambio(cambiado) }, [cambiado])
+
+  async function guardar() {
+    setGuardando(true)
+    setError('')
+    try {
+      const r = await api(`boletin/${b.jugador.id}/mensaje`, { method: 'PUT', body: { anio, texto } })
+      setTexto(r.mensaje?.texto || '')
+      onGuardado(r.mensaje)
+    } catch {
+      setError('No se pudo guardar el mensaje. Probá de nuevo.')
+    }
+    setGuardando(false)
+  }
+
+  const edicion = b.mensaje?.actualizado_en
+    ? new Date(b.mensaje.actualizado_en).toLocaleDateString('es-AR', { day: 'numeric', month: 'numeric' })
+    : null
+  return (
+    <div className="tarjeta">
+      <h3>Mensaje del staff para {b.jugador.nombre}</h3>
+      <p className="mini" style={{ margin: '4px 0 8px' }}>
+        Unas palabras de cierre de la temporada: sale en su boletín anual, firmado
+        por "{FIRMA_MENSAJE}". Lo lee el propio chico.
+      </p>
+      <textarea
+        value={texto}
+        maxLength={LARGO_MENSAJE}
+        rows={5}
+        placeholder={`Ej.: ${b.jugador.nombre}, este año creciste mucho en el contacto y nunca bajaste los brazos. ¡Seguí así!`}
+        onChange={(e) => setTexto(e.target.value)}
+        style={{ width: '100%', border: '1px solid var(--borde)', borderRadius: 10, padding: 8, font: 'inherit', resize: 'vertical' }}
+      />
+      <div className="fila entre" style={{ marginTop: 6 }}>
+        <span className="mini">
+          {texto.length} / {LARGO_MENSAJE}
+          {edicion && !cambiado && ` · última edición: ${b.mensaje.autor}, ${edicion}`}
+          {cambiado && ' · sin guardar'}
+        </span>
+        <button className="btn chico" disabled={!cambiado || guardando} onClick={guardar}>
+          {guardando ? 'Guardando…' : texto.trim() || !guardado ? 'Guardar mensaje' : 'Borrar mensaje'}
+        </button>
+      </div>
+      {error && <div className="error">{error}</div>}
     </div>
   )
 }
