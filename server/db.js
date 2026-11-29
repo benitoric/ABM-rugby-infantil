@@ -151,7 +151,8 @@ export async function migracionesAplicadas(pool) {
         and to_regclass('public.ajustes') is not null
         and to_regclass('public.jugadores_historial_estado') is not null
         and to_regclass('public.lugares_alias') is not null
-        and to_regclass('public.encuesta_pedidos') is not null as existe`)
+        and to_regclass('public.encuesta_pedidos') is not null
+        and to_regclass('public.boletin_mensajes') is not null as existe`)
   if (!t.existe) return false
   // Migraciones de datos, sin tabla ni columna que las delate: dejan su
   // marca en `ajustes`
@@ -664,6 +665,16 @@ export async function migrar(pool) {
   await pool.query('alter table encuestas add column if not exists pedido_ayuda jsonb')
   // Quiénes reciben un push por cada respuesta (null = quien la creó)
   await pool.query('alter table encuestas add column if not exists avisar_a jsonb')
+  // Mensaje del staff en el boletín anual (ver db/schema.sql). Testigo en
+  // migracionesAplicadas.
+  await pool.query(`create table if not exists boletin_mensajes (
+  jugador_id uuid not null references jugadores(id) on delete cascade,
+  anio text not null check (anio ~ '^[0-9]{4}$'),
+  texto text not null check (length(texto) between 1 and 500),
+  autor_email text,
+  actualizado_en timestamptz not null default now(),
+  primary key (jugador_id, anio)
+)`)
 }
 
 
